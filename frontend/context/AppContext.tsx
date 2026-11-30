@@ -38,8 +38,8 @@ interface AppContextType {
   setSelectedDate: (date: string) => void;
   viewScope: 'selected' | 'all';
   setViewScope: (scope: 'selected' | 'all') => void;
-  activeView: 'workspace' | 'calendar' | 'ceo_portal' | 'admin_hr' | 'team_view' | 'audit_trail' | 'system_config' | 'workflow_manual' | 'company_dashboard';
-  setActiveView: (view: 'workspace' | 'calendar' | 'ceo_portal' | 'admin_hr' | 'team_view' | 'audit_trail' | 'system_config' | 'workflow_manual' | 'company_dashboard') => void;
+  activeView: 'workspace' | 'calendar' | 'ceo_portal' | 'admin_hr' | 'team_view' | 'audit_trail' | 'system_config' | 'company_dashboard';
+  setActiveView: (view: 'workspace' | 'calendar' | 'ceo_portal' | 'admin_hr' | 'team_view' | 'audit_trail' | 'system_config' | 'company_dashboard') => void;
   selectedMemberFilter: string | null;
   setSelectedMemberFilter: (memberName: string | null) => void;
   bannerNotification: { message: string; badge: string } | null;
@@ -152,7 +152,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const [selectedDate, setSelectedDate] = useState<string>(getTodayStr());
   const [viewScope, setViewScope] = useState<'selected' | 'all'>('all');
-  const [activeView, setActiveView] = useState<'workspace' | 'calendar' | 'ceo_portal' | 'admin_hr' | 'team_view' | 'audit_trail' | 'system_config' | 'workflow_manual' | 'company_dashboard'>('workspace');
+  const [activeView, setActiveView] = useState<'workspace' | 'calendar' | 'ceo_portal' | 'admin_hr' | 'team_view' | 'audit_trail' | 'system_config' | 'company_dashboard'>('workspace');
   const [selectedMemberFilter, setSelectedMemberFilter] = useState<string | null>(null);
   const [bannerNotification, setBannerNotification] = useState<{ message: string; badge: string } | null>(null);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
@@ -1136,9 +1136,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setActiveView('workspace');
     }
     if (activeView === 'system_config' && !(isCeoUser(currentUser) || currentUser.role === 'ADMIN' || currentUser.role === 'SUPER_ADMIN')) {
-      setActiveView('workspace');
-    }
-    if (activeView === 'workflow_manual' && !canAccessWorkflows(currentUser)) {
       setActiveView('workspace');
     }
   }, [currentUser, activeView]);

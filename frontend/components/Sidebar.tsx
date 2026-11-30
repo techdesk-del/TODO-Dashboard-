@@ -429,16 +429,6 @@ export const Sidebar: React.FC = () => {
               <span>System Config</span>
             </button>
           )}
-
-          {canViewFlows && (
-            <button
-              className={`nav-link-item ${activeView === 'workflow_manual' ? 'active' : ''}`}
-              onClick={() => { setActiveView('workflow_manual'); closeSidebar(); }}
-            >
-              <BookOpen size={16} />
-              <span>28 Workflows Manual</span>
-            </button>
-          )}
         </nav>
 
         {/* Clear Data & Authentication Actions */}

@@ -14,7 +14,6 @@ import { AdminHrPortal } from '@/components/AdminHrPortal';
 import { ManagerTeamView } from '@/components/ManagerTeamView';
 import { AuditTrailModal } from '@/components/AuditTrailModal';
 import { SystemConfigModal } from '@/components/SystemConfigModal';
-import { WorkflowManualModal } from '@/components/WorkflowManualModal';
 import { MorningDigestPreviewModal } from '@/components/MorningDigestPreviewModal';
 import { CreateTaskModal } from '@/components/CreateTaskModal';
 import { EnterpriseExportModal } from '@/components/EnterpriseExportModal';
@@ -22,7 +21,7 @@ import { AuthModal } from '@/components/AuthModal';
 import { EmployeeLoginGate } from '@/components/EmployeeLoginGate';
 import { LiveCompanyDashboard } from '@/components/LiveCompanyDashboard';
 import { formatDateTitle, getTodayStr, getTomorrowStr, formatDateDayMonth, isTaskForDate } from '@/shared/lib/dateUtils';
-import { isCeoUser, isStrictCeo, canAccessAdminHr, canAccessWorkflows, canViewAuditTrail } from '@/shared/lib/rosterData';
+import { isCeoUser, isStrictCeo, canAccessAdminHr, canViewAuditTrail } from '@/shared/lib/rosterData';
 import { Check, Calendar as CalendarIcon, Sparkles, Globe, CalendarDays, AlertTriangle, RotateCcw, Plus, Eye, EyeOff, Layers, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react';
 import { computeMultiAssigneeStatus } from '@/shared/lib/multiAssignee';
 
@@ -73,7 +72,6 @@ export default function Home() {
   const isStrictCeoUser = isMounted && isStrictCeo(currentUser);
   const isCeoMonitoring = isStrictCeoUser;
   const canAccessAdmin = isMounted && canAccessAdminHr(currentUser);
-  const canViewWorkflows = isMounted && canAccessWorkflows(currentUser);
   const canAccessManager = isMounted && (isCeo || currentUser.role === 'MANAGER' || currentUser.role === 'ADMIN' || currentUser.role === 'SUPER_ADMIN');
   const canAccessAudit = isMounted && canViewAuditTrail(currentUser);
 
@@ -85,8 +83,7 @@ export default function Home() {
     (activeView === 'ceo_portal' && !isCeo) ||
     (activeView === 'team_view' && !canAccessManager) ||
     (activeView === 'audit_trail' && !canAccessAudit) ||
-    (activeView === 'system_config' && !canAccessAdmin) ||
-    (activeView === 'workflow_manual' && !canViewWorkflows);
+    (activeView === 'system_config' && !canAccessAdmin);
 
   const effectiveView = isRestrictedUnauthorized ? 'workspace' : activeView;
 
@@ -960,7 +957,6 @@ export default function Home() {
           {!isGuest && effectiveView === 'team_view' && canAccessManager && <ManagerTeamView />}
           {!isGuest && effectiveView === 'audit_trail' && canAccessAudit && <AuditTrailModal />}
           {!isGuest && effectiveView === 'system_config' && canAccessAdmin && <SystemConfigModal />}
-          {!isGuest && effectiveView === 'workflow_manual' && canViewWorkflows && <WorkflowManualModal />}
         </main>
       </div>
 
