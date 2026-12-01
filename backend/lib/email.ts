@@ -2585,3 +2585,168 @@ export async function sendPasswordChangeConfirmationEmail(opts: SendPasswordChan
     previewUrl: isTestAccount ? nodemailer.getTestMessageUrl(info) : null,
   };
 }
+
+export interface SendTaskCompletionRequestOptions {
+  recipientEmail: string;
+  recipientName: string;
+  taskId: string;
+  taskTitle: string;
+  submittedBy: string;
+  submittedByEmail?: string;
+  submittedByDepartment?: string;
+  scheduledDate?: string;
+  dueDate?: string;
+  priority?: string;
+  department?: string;
+  project?: string;
+  assignees?: string;
+  notes?: string;
+  baseUrl?: string;
+}
+
+/**
+ * Executive Completion Approval Request Email
+ * Dispatched to the CEO / Founder whenever an employee submits a deliverable for Final Approval.
+ */
+export async function sendTaskCompletionRequestEmail(opts: SendTaskCompletionRequestOptions) {
+  const from = process.env.SMTP_FROM || '"UrbanGaon Task Operations" <techdesk@urbangaon.com>';
+  const appBase = getAppBaseUrl(opts.baseUrl);
+  const taskDirectLink = (opts.taskId && opts.taskId !== 'N/A' && opts.taskId !== 'undefined')
+    ? `${appBase}/?taskId=${encodeURIComponent(opts.taskId)}`
+    : appBase;
+
+  const priority = (opts.priority || 'NORMAL').toUpperCase();
+  const priorityBg = priority === 'URGENT' ? '#fee2e2' : priority === 'HIGH' ? '#ffedd5' : priority === 'LOW' ? '#f1f5f9' : '#eff6ff';
+  const priorityColor = priority === 'URGENT' ? '#dc2626' : priority === 'HIGH' ? '#ea580c' : priority === 'LOW' ? '#475569' : '#2563eb';
+  const priorityBorder = priority === 'URGENT' ? '#fca5a5' : priority === 'HIGH' ? '#fdba74' : priority === 'LOW' ? '#cbd5e1' : '#bfdbfe';
+
+  const deadlineDisplay = (opts.dueDate || opts.scheduledDate || '').trim() || 'Not Specified';
+  const departmentDisplay = (opts.department || opts.submittedByDepartment || '').trim() || 'General';
+  const submittedAtIst = new Date().toLocaleString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  });
+
+  const subject = `[UrbanGaon] Completion Approval Requested: "${opts.taskTitle}" [${priority}]`;
+
+  const html = `
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Completion Approval Request — ${opts.taskTitle}</title>
+  <style>
+    body { margin: 0; padding: 20px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f1f5f9; color: #1e293b; -webkit-font-smoothing: antialiased; }
+    .email-container { max-width: 580px; margin: 0 auto; background: #ffffff; border-radius: 12px; border: 1px solid #cbd5e1; overflow: hidden; box-shadow: 0 4px 16px rgba(15, 23, 42, 0.08); }
+    .email-body { padding: 28px; font-size: 14px; line-height: 1.6; color: #334155; }
+    .greeting { font-size: 15px; font-weight: 700; color: #0f172a; margin-bottom: 8px; }
+    .task-card { background: #f8fafc; border: 1px solid #e2e8f0; border-top: 4px solid #d97706; border-radius: 8px; padding: 20px; margin: 20px 0; }
+    .task-title { font-size: 16px; font-weight: 800; color: #0f172a; margin-bottom: 14px; line-height: 1.4; }
+    .meta-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .meta-table td { padding: 6px 0; vertical-align: top; }
+    .meta-label { color: #64748b; font-weight: 500; width: 40%; }
+    .meta-value { color: #0f172a; font-weight: 700; text-align: right; }
+    .priority-badge { display: inline-block; padding: 3px 10px; border-radius: 6px; font-size: 11px; font-weight: 800; text-transform: uppercase; background: ${priorityBg}; color: ${priorityColor}; border: 1px solid ${priorityBorder}; }
+    .status-badge { display: inline-block; padding: 3px 10px; border-radius: 6px; font-size: 11px; font-weight: 800; background: #fef3c7; color: #b45309; border: 1px solid #fcd34d; }
+    .callout-box { background: #eff6ff; border-left: 3px solid #2563eb; border-radius: 4px; padding: 10px 14px; margin-top: 14px; font-size: 12px; color: #1e40af; }
+    .cta-container { text-align: center; margin: 28px 0 18px 0; }
+    .cta-button { display: inline-block; background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%); color: #ffffff !important; padding: 14px 32px; border-radius: 8px; font-weight: 800; font-size: 15px; text-decoration: none; box-shadow: 0 4px 12px rgba(37, 99, 235, 0.35); letter-spacing: 0.02em; }
+    .email-footer { background: #f8fafc; padding: 18px 24px; font-size: 11px; color: #64748b; border-top: 1px solid #e2e8f0; text-align: center; line-height: 1.5; }
+  </style>
+</head>
+<body>
+  <div class="email-container">
+    ${getEmailHeaderHtml('Task Completion Approval Request | Executive Review', taskDirectLink)}
+    <div class="email-body">
+      <div class="greeting">Dear ${opts.recipientName},</div>
+      <p style="margin: 0 0 16px 0;">
+        <strong>${opts.submittedBy}</strong>${opts.submittedByDepartment ? ` (${opts.submittedByDepartment})` : ''} has marked the following deliverable as complete and submitted it for your <strong>Final Approval</strong> in the UrbanGaon workspace.
+      </p>
+
+      <div class="task-card">
+        <div class="task-title">${opts.taskTitle}</div>
+
+        <table class="meta-table">
+          <tr>
+            <td class="meta-label">Submitted By:</td>
+            <td class="meta-value">${opts.submittedBy}${opts.submittedByEmail ? ` (${opts.submittedByEmail})` : ''}</td>
+          </tr>
+          <tr>
+            <td class="meta-label">Submitted On (IST):</td>
+            <td class="meta-value">${submittedAtIst}</td>
+          </tr>
+          <tr>
+            <td class="meta-label">Target Deadline:</td>
+            <td class="meta-value">${deadlineDisplay}</td>
+          </tr>
+          <tr>
+            <td class="meta-label">Priority Level:</td>
+            <td class="meta-value"><span class="priority-badge">${priority}</span></td>
+          </tr>
+          <tr>
+            <td class="meta-label">Current Status:</td>
+            <td class="meta-value"><span class="status-badge">Pending Final Approval (Review)</span></td>
+          </tr>
+          <tr>
+            <td class="meta-label">Department:</td>
+            <td class="meta-value">${departmentDisplay}</td>
+          </tr>
+          ${opts.project ? `
+          <tr>
+            <td class="meta-label">Project:</td>
+            <td class="meta-value">${opts.project}</td>
+          </tr>` : ''}
+          ${opts.assignees ? `
+          <tr>
+            <td class="meta-label">Assigned Team:</td>
+            <td class="meta-value">${opts.assignees}</td>
+          </tr>` : ''}
+        </table>
+
+        ${opts.notes ? `
+        <div class="callout-box">
+          <strong>Submission Notes / Context:</strong> ${opts.notes}
+        </div>` : ''}
+      </div>
+
+      <div class="cta-container">
+        <a href="${taskDirectLink}" target="_blank" class="cta-button">
+          Review &amp; Approve Deliverable
+        </a>
+        <div style="margin-top: 10px; font-size: 12px; color: #64748b;">
+          Direct Access: <a href="${taskDirectLink}" target="_blank" style="color: #2563eb; text-decoration: underline;">https://64.247.186.26/</a>
+        </div>
+      </div>
+    </div>
+    <div class="email-footer">
+      UrbanGaon Technologies Private Limited | Operations Management System<br>
+      Automated approval request sent to ${opts.recipientEmail}. Please log in to your workspace to approve or request revisions.
+    </div>
+  </div>
+</body>
+</html>
+  `;
+
+  try {
+    const { transporter } = await createEmailTransporter();
+    const logoAttachments = getEmailLogoAttachments();
+    await transporter.sendMail({
+      from,
+      to: opts.recipientEmail,
+      subject,
+      html,
+      attachments: logoAttachments,
+    });
+    console.log(`[Completion Approval Email] Dispatched to ${opts.recipientEmail} for deliverable: "${opts.taskTitle}" (submitted by ${opts.submittedBy})`);
+    return { success: true };
+  } catch (err: any) {
+    console.error('[Completion Approval Email Error]:', err);
+    return { success: false, error: err?.message || 'SMTP send failed' };
+  }
+}

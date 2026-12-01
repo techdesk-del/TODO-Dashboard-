@@ -2960,20 +2960,28 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         badge: '⏳ Sent for Approval'
       });
 
-      // Send instant real-time notification to Sukh Sagar Sir
+      // Send instant real-time completion approval request to Sukh Sagar Sir
       fetch('/api/notifications/dispatch', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          eventType: 'TASK_ASSIGNED',
+          eventType: 'TASK_COMPLETION_REQUESTED',
           recipients: [{ email: 'ceo@urbangaon.com', name: 'Mr. Sukh Sagar' }],
-          title: `Deliverable Pending Final Approval: "${task.title}"`,
+          title: `Completion Approval Requested: "${task.title}"`,
           message: `${currentUser.name} has submitted deliverable "${task.title}" for your Final Approval before completion.`,
           taskId: task.id,
           taskTitle: task.title,
           metadata: {
             submittedBy: currentUser.name,
             submittedByEmail: currentUser.email,
+            submittedByDepartment: currentUser.department || task.department || '',
+            scheduledDate: task.scheduledDate || '',
+            dueDate: task.dueDate || task.scheduledDate || '',
+            priority: task.priority || 'NORMAL',
+            department: task.department || currentUser.department || 'General',
+            project: task.project || '',
+            assignees: task.assignees?.map(a => a.name).filter(Boolean).join(', ') || currentUser.name,
+            notes: task.notes || '',
             status: 'Review'
           }
         })
@@ -3185,6 +3193,33 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       taskUpdates.pendingCeoApproval = true;
       taskUpdates.ceoApprovalRequestedAt = new Date().toISOString();
       taskUpdates.ceoApprovalRequestedBy = currentUser.name;
+
+      // Send instant completion approval request email + in-app notification to CEO
+      fetch('/api/notifications/dispatch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          eventType: 'TASK_COMPLETION_REQUESTED',
+          recipients: [{ email: 'ceo@urbangaon.com', name: 'Mr. Sukh Sagar' }],
+          title: `Completion Approval Requested: "${task.title}"`,
+          message: `${currentUser.name} has submitted deliverable "${task.title}" for your Final Approval before completion.`,
+          taskId: task.id,
+          taskTitle: task.title,
+          metadata: {
+            submittedBy: currentUser.name,
+            submittedByEmail: currentUser.email,
+            submittedByDepartment: currentUser.department || task.department || '',
+            scheduledDate: task.scheduledDate || '',
+            dueDate: task.dueDate || task.scheduledDate || '',
+            priority: task.priority || 'NORMAL',
+            department: task.department || currentUser.department || 'General',
+            project: task.project || '',
+            assignees: updatedAssignees.map(a => a.name).filter(Boolean).join(', ') || currentUser.name,
+            notes: remarks || task.notes || '',
+            status: 'Review'
+          }
+        })
+      }).catch(() => { });
     }
 
     updateTask(taskId, taskUpdates, `Assignee ${targetAssignee?.name || assigneeId} updated status to "${effectiveStatus}" (Overall: ${comp.status}, ${comp.progressText})`);

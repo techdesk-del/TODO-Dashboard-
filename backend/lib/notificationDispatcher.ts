@@ -21,10 +21,12 @@ import { InAppNotificationModel } from '@/models/InAppNotification';
 import { EmailLogModel } from '@/models/EmailLog';
 import { AuditLogModel } from '@/models/AuditLog';
 import { MemberModel } from '@/models/Member';
+import { TaskModel } from '@/models/Task';
 import { PurgedMemberModel } from '@/models/PurgedMember';
 import { findOfficialEmployeeByEmail } from '@/shared/lib/rosterData';
 import {
   sendTaskAssignedEmail,
+  sendTaskCompletionRequestEmail,
   sendTaskEscalatedEmail,
   sendTaskReopenedEmail,
   sendTaskCancelledEmail,
@@ -218,6 +220,33 @@ export async function dispatchNotificationFlow(
               assignedBy: event.metadata?.assignedBy || 'Management',
             });
             break;
+
+          case 'TASK_COMPLETION_REQUESTED': {
+            let liveTask: any = null;
+            if (event.taskId && event.taskId !== 'N/A') {
+              liveTask = await TaskModel.findOne({ id: event.taskId }).lean().exec().catch(() => null);
+            }
+            const resolvedAssignees = event.metadata?.assignees
+              || (Array.isArray(liveTask?.assignees) ? liveTask.assignees.map((a: any) => a.name).filter(Boolean).join(', ') : '');
+            sendRes = await sendTaskCompletionRequestEmail({
+              recipientEmail: recipient.email,
+              recipientName: recipient.name,
+              taskId: (event.taskId && event.taskId !== 'N/A') ? event.taskId : '',
+              taskTitle: event.taskTitle || liveTask?.title || event.title,
+              submittedBy: event.metadata?.submittedBy || liveTask?.ceoApprovalRequestedBy || 'Team Member',
+              submittedByEmail: event.metadata?.submittedByEmail || '',
+              submittedByDepartment: event.metadata?.submittedByDepartment || liveTask?.department || '',
+              scheduledDate: event.metadata?.scheduledDate || liveTask?.scheduledDate || '',
+              dueDate: event.metadata?.dueDate || liveTask?.dueDate || liveTask?.scheduledDate || '',
+              priority: event.metadata?.priority || liveTask?.priority || 'NORMAL',
+              department: event.metadata?.department || liveTask?.department || 'General',
+              project: event.metadata?.project || liveTask?.project || '',
+              assignees: resolvedAssignees,
+              notes: event.metadata?.notes || liveTask?.notes || '',
+              baseUrl: event.metadata?.baseUrl,
+            });
+            break;
+          }
 
           case 'TASK_ESCALATED':
             sendRes = await sendTaskEscalatedEmail({
