@@ -24,7 +24,9 @@ import {
   FileText,
   MessageSquare,
   Sparkles,
-  Loader2
+  Loader2,
+  Plus,
+  Trash2
 } from 'lucide-react';
 
 interface CreateTaskModalProps {
@@ -246,6 +248,7 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({ onClose }) => 
   // Form fields per Flowchart 6 with automatic role-based defaults
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
+  const [extraTasks, setExtraTasks] = useState<Array<{ id: string; title: string; description: string }>>([]);
   const [assigneeMode, setAssigneeMode] = useState<'Self' | 'Others' | 'Both'>('Self');
   const [selectedOthersIds, setSelectedOthersIds] = useState<string[]>([]);
   const [project, setProject] = useState(initialDefaults.project);
@@ -271,6 +274,7 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({ onClose }) => 
     const defaults = getRoleBasedDefaults();
     setTitle('');
     setDescription('');
+    setExtraTasks([]);
     setInputMethod('Type');
     setIsListening(false);
     setSpeechTranscript('');
@@ -423,6 +427,9 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({ onClose }) => 
   const validateForm = () => {
     const missing: string[] = [];
     if (!title.trim()) missing.push('title');
+    if (extraTasks.some(item => !item.title.trim())) {
+      missing.push('extraTitles');
+    }
     if (!project) missing.push('project');
     if (!location) missing.push('location');
     if (!department) missing.push('department');
@@ -458,13 +465,17 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({ onClose }) => 
 
     setIsSubmitting(true);
     const finalAssignees = getAssignees();
-    const taskId = `task-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     const finalProject = isCustomProject ? (customProjectName.trim() || 'General Operations') : (project || 'General Operations');
+    const nowMs = Date.now();
+    const taskInputs = [
+      { title: title.trim(), description: description.trim() },
+      ...extraTasks.map(t => ({ title: t.title.trim(), description: t.description.trim() })),
+    ];
 
-    const payload = {
-      id: taskId,
-      title: title.trim(),
-      description: description.trim(),
+    const payloads = taskInputs.map((item, idx) => ({
+      id: `task-${nowMs}-${idx}-${Math.random().toString(36).slice(2, 7)}`,
+      title: item.title,
+      description: item.description,
       inputMethod,
       scheduledDate: dueDate,
       dueDate: dueDate,
@@ -486,8 +497,10 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({ onClose }) => 
       assignees: finalAssignees,
       pastDueReason: isPastDue ? pastDueReason.trim() : '',
       notes: notes.trim(),
-      createdAt: new Date().toISOString(),
-    };
+      createdAt: new Date(nowMs + idx).toISOString(),
+    }));
+
+    const requestBody = payloads.length > 1 ? { tasks: payloads } : payloads[0];
 
     try {
       let res: Response;
@@ -495,7 +508,7 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({ onClose }) => 
         res = await fetch('/api/tasks', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
+          body: JSON.stringify(requestBody),
         });
       } catch (networkErr) {
         // Resilient auto-retry if dev server was briefly busy recompiling
@@ -504,7 +517,7 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({ onClose }) => 
         res = await fetch('/api/tasks', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
+          body: JSON.stringify(requestBody),
         });
       }
 
@@ -520,11 +533,16 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({ onClose }) => 
       }
 
       // Optimistically update AppContext without firing redundant /api/tasks POST
-      addTask(data.data || payload, true);
+      const createdList = Array.isArray(data.data) ? data.data : [data.data || payloads[0]];
+      createdList.forEach((createdTask: any) => {
+        addTask(createdTask, true);
+      });
 
       setBannerNotification({
-        message: `Task "${title}" created with status "Not Started" & dispatched to ${finalAssignees.length} assignee(s).`,
-        badge: 'DELIVERABLE CREATED'
+        message: createdList.length > 1
+          ? `${createdList.length} deliverables created with status "Not Started" & dispatched to ${finalAssignees.length} assignee(s).`
+          : `Task "${title}" created with status "Not Started" & dispatched to ${finalAssignees.length} assignee(s).`,
+        badge: createdList.length > 1 ? `${createdList.length} DELIVERABLES CREATED` : 'DELIVERABLE CREATED'
       });
 
       setIsSubmitting(false);
@@ -646,6 +664,7 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({ onClose }) => 
                 <strong style={{ display: 'block', marginBottom: '2px' }}>Please complete all mandatory fields:</strong>
                 <ul style={{ margin: 0, paddingLeft: '1.2rem', lineHeight: '1.4' }}>
                   {missingFields.includes('title') && <li>Task Title is required</li>}
+                  {missingFields.includes('extraTitles') && <li>Every added deliverable row must have a Task Title (or remove unused rows)</li>}
                   {missingFields.includes('assignees') && <li>At least one Assignee must be selected (Self, Others, or Both)</li>}
                   {missingFields.includes('project') && <li>Project selection is required</li>}
                   {missingFields.includes('location') && <li>Location selection is required</li>}
@@ -844,6 +863,111 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({ onClose }) => 
                 fontFamily: 'inherit'
               }}
             />
+          </div>
+
+          {/* Additional Tasks Queue (Multiple Tasks in Single Submit) */}
+          {extraTasks.map((extra, idx) => (
+            <div
+              key={extra.id}
+              style={{
+                marginBottom: '1rem',
+                padding: '0.9rem 1rem',
+                borderRadius: '10px',
+                background: '#f8fafc',
+                border: '1px solid #cbd5e1',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
+                <span style={{ fontSize: '0.78rem', fontWeight: 800, color: '#1e40af' }}>
+                  Deliverable #{idx + 2}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setExtraTasks(prev => prev.filter(item => item.id !== extra.id))}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    padding: '3px 8px',
+                    fontSize: '0.72rem',
+                    fontWeight: 700,
+                    color: '#dc2626',
+                    background: '#fee2e2',
+                    border: '1px solid #fecaca',
+                    borderRadius: '6px',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <Trash2 size={12} />
+                  Remove
+                </button>
+              </div>
+              <input
+                type="text"
+                placeholder={`Task Title #${idx + 2} *`}
+                value={extra.title}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setExtraTasks(prev => prev.map(item => item.id === extra.id ? { ...item, title: val } : item));
+                  if (missingFields.includes('extraTitles')) {
+                    setMissingFields(prev => prev.filter(f => f !== 'extraTitles'));
+                  }
+                }}
+                style={{
+                  width: '100%',
+                  padding: '9px 12px',
+                  fontSize: '0.85rem',
+                  borderRadius: '8px',
+                  border: (missingFields.includes('extraTitles') && !extra.title.trim()) ? '2px solid #ef4444' : '1px solid #cbd5e1',
+                  outline: 'none',
+                  background: '#ffffff',
+                  marginBottom: '0.6rem'
+                }}
+              />
+              <textarea
+                rows={2}
+                placeholder={`Description for Deliverable #${idx + 2} (optional)...`}
+                value={extra.description}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setExtraTasks(prev => prev.map(item => item.id === extra.id ? { ...item, description: val } : item));
+                }}
+                style={{
+                  width: '100%',
+                  padding: '8px 12px',
+                  fontSize: '0.82rem',
+                  borderRadius: '8px',
+                  border: '1px solid #cbd5e1',
+                  outline: 'none',
+                  resize: 'vertical',
+                  fontFamily: 'inherit',
+                  background: '#ffffff'
+                }}
+              />
+            </div>
+          ))}
+
+          <div style={{ marginBottom: '1.25rem' }}>
+            <button
+              type="button"
+              onClick={() => setExtraTasks(prev => [...prev, { id: `extra-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, title: '', description: '' }])}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '6px 12px',
+                fontSize: '0.78rem',
+                fontWeight: 700,
+                color: '#2563eb',
+                background: '#eff6ff',
+                border: '1px dashed #93c5fd',
+                borderRadius: '8px',
+                cursor: 'pointer'
+              }}
+            >
+              <Plus size={14} />
+              Add Another Task ({extraTasks.length + 1} queued)
+            </button>
           </div>
 
           {/* Flowchart 6 Step 4: Select one or more assignee (Self or others?) */}
@@ -1446,7 +1570,7 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({ onClose }) => 
               ) : (
                 <>
                   <CheckCircle2 size={16} />
-                  Save & Assign Deliverable
+                  {extraTasks.length > 0 ? `Save & Assign (${extraTasks.length + 1} Deliverables)` : 'Save & Assign Deliverable'}
                 </>
               )}
             </button>
