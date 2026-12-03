@@ -68,6 +68,18 @@ export const LiveCompanyDashboard: React.FC = () => {
     setCurrentPage(1);
   }, [searchQuery, departmentFilter, statusFilter, pageSize]);
 
+  // Real-Time Sync for Live Company Tasks:
+  // Refresh immediately on view mount and keep a fast 3s sync heartbeat while visible
+  useEffect(() => {
+    refreshFromDB();
+    const liveSyncTimer = setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        refreshFromDB();
+      }
+    }, 3000);
+    return () => clearInterval(liveSyncTimer);
+  }, [refreshFromDB]);
+
   const todayStr = getTodayStr();
   const isGuest = currentUser.id === 'guest';
 

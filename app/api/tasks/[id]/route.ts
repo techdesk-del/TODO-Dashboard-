@@ -34,8 +34,11 @@ export async function PATCH(req: NextRequest, ctx: RouteContext) {
       return NextResponse.json({ success: false, error: 'Task ID is required' }, { status: 400 });
     }
 
-    // Never allow overriding the task's id through a PATCH
+    // Never allow overriding the task's id or immutable Mongo fields through a PATCH
     delete body.id;
+    delete body.taskId;
+    delete body._id;
+    delete body.__v;
 
     let existingTask = await TaskModel.findOne({ id }).lean();
     if (!existingTask) {

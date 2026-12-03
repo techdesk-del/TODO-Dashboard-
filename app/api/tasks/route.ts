@@ -355,6 +355,8 @@ export async function PATCH(req: NextRequest) {
 
     delete body.id;
     delete body.taskId;
+    delete body._id;
+    delete body.__v;
 
     let existingTask = await TaskModel.findOne({ id }).lean();
     if (!existingTask) {

@@ -412,6 +412,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                   p.isOverdue !== n.isOverdue ||
                   p.isPendingNoReason !== n.isPendingNoReason ||
                   p.priority !== n.priority ||
+                  p.department !== n.department ||
+                  p.notes !== n.notes ||
+                  p.delayReason !== n.delayReason ||
+                  p.holdReason !== n.holdReason ||
+                  p.escalationReason !== n.escalationReason ||
                   Boolean(p.pendingCeoApproval) !== Boolean(n.pendingCeoApproval) ||
                   (p.assignees?.length || 0) !== (n.assignees?.length || 0)
                 ) {
@@ -657,7 +662,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               refreshNotifications();
               return;
             } else if (data.action === 'UPDATED' && data.taskId) {
+              if (data.taskId === 'all') {
+                if (isMounted) refreshFromDB(true);
+                return;
+              }
               const updatedData = data.task || data.updates;
+              if (!updatedData && !data.status) {
+                if (isMounted) refreshFromDB(true);
+                return;
+              }
               setTasks(prev => {
                 const exists = prev.some(t => t.id === data.taskId);
                 if (!exists && data.task) {
@@ -667,6 +680,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                     if (timeA !== timeB) return timeA - timeB;
                     return a.id.localeCompare(b.id);
                   });
+                  recentTaskMutationsRef.current.set(data.taskId, { timestamp: Date.now(), task: data.task });
                   try {
                     localStorage.setItem('urbangaon_tasks_v2', JSON.stringify(updated));
                   } catch { }
@@ -674,7 +688,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 }
                 const updated = prev.map(t => {
                   if (t.id === data.taskId) {
-                    return updatedData ? { ...t, ...updatedData } : { ...t, status: data.status || t.status };
+                    const nextTask = updatedData ? { ...t, ...updatedData } : { ...t, status: data.status || t.status };
+                    recentTaskMutationsRef.current.set(data.taskId, { timestamp: Date.now(), task: nextTask });
+                    return nextTask;
                   }
                   return t;
                 });
@@ -920,7 +936,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         eventSource.addEventListener('reconnect', () => {
           eventSource?.close();
           if (isMounted) {
-            reconnectTimer = setTimeout(connectSSE, 150);
+            reconnectTimer = setTimeout(() => {
+              connectSSE();
+              refreshFromDB(true);
+            }, 150);
           }
         });
 
@@ -929,7 +948,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           eventSource?.close();
           eventSource = null;
           if (isMounted) {
-            reconnectTimer = setTimeout(connectSSE, 2000);
+            reconnectTimer = setTimeout(() => {
+              connectSSE();
+              refreshFromDB(true);
+            }, 2000);
           }
         };
 
