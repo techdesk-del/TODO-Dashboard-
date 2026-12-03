@@ -248,7 +248,18 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({ onClose }) => 
   // Form fields per Flowchart 6 with automatic role-based defaults
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [extraTasks, setExtraTasks] = useState<Array<{ id: string; title: string; description: string }>>([]);
+  const [extraTasks, setExtraTasks] = useState<Array<{
+    id: string;
+    title: string;
+    description: string;
+    dueDate: string;
+    priority: TaskPriority;
+    department: string;
+    project: string;
+    location: string;
+    notes: string;
+    pastDueReason: string;
+  }>>([]);
   const [assigneeMode, setAssigneeMode] = useState<'Self' | 'Others' | 'Both'>('Self');
   const [selectedOthersIds, setSelectedOthersIds] = useState<string[]>([]);
   const [project, setProject] = useState(initialDefaults.project);
@@ -430,6 +441,12 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({ onClose }) => 
     if (extraTasks.some(item => !item.title.trim())) {
       missing.push('extraTitles');
     }
+    if (extraTasks.some(item => !item.dueDate)) {
+      missing.push('extraDueDates');
+    }
+    if (extraTasks.some(item => item.dueDate && item.dueDate < todayStr && !item.pastDueReason.trim())) {
+      missing.push('extraPastDueReasons');
+    }
     if (!project) missing.push('project');
     if (!location) missing.push('location');
     if (!department) missing.push('department');
@@ -468,8 +485,28 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({ onClose }) => 
     const finalProject = isCustomProject ? (customProjectName.trim() || 'General Operations') : (project || 'General Operations');
     const nowMs = Date.now();
     const taskInputs = [
-      { title: title.trim(), description: description.trim() },
-      ...extraTasks.map(t => ({ title: t.title.trim(), description: t.description.trim() })),
+      {
+        title: title.trim(),
+        description: description.trim(),
+        dueDate,
+        priority,
+        department,
+        project: finalProject,
+        location,
+        notes: notes.trim(),
+        pastDueReason: isPastDue ? pastDueReason.trim() : '',
+      },
+      ...extraTasks.map(t => ({
+        title: t.title.trim(),
+        description: t.description.trim(),
+        dueDate: t.dueDate || dueDate,
+        priority: t.priority || priority,
+        department: t.department || department,
+        project: t.project || finalProject,
+        location: t.location || location,
+        notes: t.notes.trim(),
+        pastDueReason: (t.dueDate && t.dueDate < todayStr) ? t.pastDueReason.trim() : '',
+      })),
     ];
 
     const payloads = taskInputs.map((item, idx) => ({
@@ -477,16 +514,16 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({ onClose }) => 
       title: item.title,
       description: item.description,
       inputMethod,
-      scheduledDate: dueDate,
-      dueDate: dueDate,
+      scheduledDate: item.dueDate,
+      dueDate: item.dueDate,
       time: dueTime,
-      priority,
+      priority: item.priority,
       status: 'Not Started', // Flowchart 6: Set initial status to Not Started
       requiresCeoApproval: true,
       pendingCeoApproval: false,
-      project: finalProject,
-      location,
-      department,
+      project: item.project,
+      location: item.location,
+      department: item.department,
       creator: {
         id: currentUser.id,
         name: currentUser.name,
@@ -495,8 +532,8 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({ onClose }) => 
         avatar: currentUser.avatar,
       },
       assignees: finalAssignees,
-      pastDueReason: isPastDue ? pastDueReason.trim() : '',
-      notes: notes.trim(),
+      pastDueReason: item.pastDueReason,
+      notes: item.notes,
       createdAt: new Date(nowMs + idx).toISOString(),
     }));
 
@@ -665,6 +702,8 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({ onClose }) => 
                 <ul style={{ margin: 0, paddingLeft: '1.2rem', lineHeight: '1.4' }}>
                   {missingFields.includes('title') && <li>Task Title is required</li>}
                   {missingFields.includes('extraTitles') && <li>Every added deliverable row must have a Task Title (or remove unused rows)</li>}
+                  {missingFields.includes('extraDueDates') && <li>Every added deliverable row must have a Due Date</li>}
+                  {missingFields.includes('extraPastDueReasons') && <li>A justification reason is mandatory for any added deliverable with a past due date</li>}
                   {missingFields.includes('assignees') && <li>At least one Assignee must be selected (Self, Others, or Both)</li>}
                   {missingFields.includes('project') && <li>Project selection is required</li>}
                   {missingFields.includes('location') && <li>Location selection is required</li>}
@@ -865,345 +904,210 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({ onClose }) => 
             />
           </div>
 
-          {/* Additional Tasks Queue (Multiple Tasks in Single Submit) */}
-          {extraTasks.map((extra, idx) => (
-            <div
-              key={extra.id}
-              style={{
-                marginBottom: '1rem',
-                padding: '0.9rem 1rem',
-                borderRadius: '10px',
-                background: '#f8fafc',
-                border: '1px solid #cbd5e1',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
-                <span style={{ fontSize: '0.78rem', fontWeight: 800, color: '#1e40af' }}>
-                  Deliverable #{idx + 2}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setExtraTasks(prev => prev.filter(item => item.id !== extra.id))}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '4px',
-                    padding: '3px 8px',
-                    fontSize: '0.72rem',
-                    fontWeight: 700,
-                    color: '#dc2626',
-                    background: '#fee2e2',
-                    border: '1px solid #fecaca',
-                    borderRadius: '6px',
-                    cursor: 'pointer'
-                  }}
-                >
-                  <Trash2 size={12} />
-                  Remove
-                </button>
-              </div>
-              <input
-                type="text"
-                placeholder={`Task Title #${idx + 2} *`}
-                value={extra.title}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setExtraTasks(prev => prev.map(item => item.id === extra.id ? { ...item, title: val } : item));
-                  if (missingFields.includes('extraTitles')) {
-                    setMissingFields(prev => prev.filter(f => f !== 'extraTitles'));
-                  }
-                }}
+                {/* Additional Tasks Queue (Multiple Tasks in Single Submit with per-task options) */}
+                {extraTasks.map((extra, idx) => {
+                  const extraPastDue = Boolean(extra.dueDate && extra.dueDate < todayStr);
+                  const updateExtra = (patch: Partial<typeof extra>) => {
+                    setExtraTasks(prev => prev.map(item => item.id === extra.id ? { ...item, ...patch } : item));
+                  };
+                  return (
+              <div
+                key={extra.id}
                 style={{
-                  width: '100%',
-                  padding: '9px 12px',
-                  fontSize: '0.85rem',
-                  borderRadius: '8px',
-                  border: (missingFields.includes('extraTitles') && !extra.title.trim()) ? '2px solid #ef4444' : '1px solid #cbd5e1',
-                  outline: 'none',
-                  background: '#ffffff',
-                  marginBottom: '0.6rem'
-                }}
-              />
-              <textarea
-                rows={2}
-                placeholder={`Description for Deliverable #${idx + 2} (optional)...`}
-                value={extra.description}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setExtraTasks(prev => prev.map(item => item.id === extra.id ? { ...item, description: val } : item));
-                }}
-                style={{
-                  width: '100%',
-                  padding: '8px 12px',
-                  fontSize: '0.82rem',
-                  borderRadius: '8px',
+                  marginBottom: '1rem',
+                  padding: '0.95rem 1rem',
+                  borderRadius: '10px',
+                  background: '#f8fafc',
                   border: '1px solid #cbd5e1',
-                  outline: 'none',
-                  resize: 'vertical',
-                  fontFamily: 'inherit',
-                  background: '#ffffff'
                 }}
-              />
-            </div>
-          ))}
-
-          <div style={{ marginBottom: '1.25rem' }}>
+              >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.55rem' }}>
+            <span style={{ fontSize: '0.8rem', fontWeight: 800, color: '#1e40af' }}>
+              Deliverable #{idx + 2}
+            </span>
             <button
               type="button"
-              onClick={() => setExtraTasks(prev => [...prev, { id: `extra-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, title: '', description: '' }])}
+              onClick={() => setExtraTasks(prev => prev.filter(item => item.id !== extra.id))}
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: '6px',
-                padding: '6px 12px',
-                fontSize: '0.78rem',
+                gap: '4px',
+                padding: '3px 8px',
+                fontSize: '0.72rem',
                 fontWeight: 700,
-                color: '#2563eb',
-                background: '#eff6ff',
-                border: '1px dashed #93c5fd',
-                borderRadius: '8px',
+                color: '#dc2626',
+                background: '#fee2e2',
+                border: '1px solid #fecaca',
+                borderRadius: '6px',
                 cursor: 'pointer'
               }}
             >
-              <Plus size={14} />
-              Add Another Task ({extraTasks.length + 1} queued)
+              <Trash2 size={12} />
+              Remove
             </button>
           </div>
 
-          {/* Flowchart 6 Step 4: Select one or more assignee (Self or others?) */}
-          <div style={{ marginBottom: '1.5rem' }}>
-            <label style={{
-              display: 'block',
+          <input
+            type="text"
+            placeholder={`Task Title #${idx + 2} *`}
+            value={extra.title}
+            onChange={(e) => {
+              updateExtra({ title: e.target.value });
+              if (missingFields.includes('extraTitles')) {
+                setMissingFields(prev => prev.filter(f => f !== 'extraTitles'));
+              }
+            }}
+            style={{
+              width: '100%',
+              padding: '9px 12px',
+              fontSize: '0.85rem',
+              borderRadius: '8px',
+              border: (missingFields.includes('extraTitles') && !extra.title.trim()) ? '2px solid #ef4444' : '1px solid #cbd5e1',
+              outline: 'none',
+              background: '#ffffff',
+              marginBottom: '0.55rem'
+            }}
+          />
+
+          <textarea
+            rows={2}
+            placeholder={`Description for Deliverable #${idx + 2} (optional)...`}
+            value={extra.description}
+            onChange={(e) => updateExtra({ description: e.target.value })}
+            style={{
+              width: '100%',
+              padding: '8px 12px',
               fontSize: '0.82rem',
-              fontWeight: 700,
-              color: missingFields.includes('assignees') ? '#dc2626' : '#334155',
-              marginBottom: '0.5rem'
-            }}>
-              Assignee Selection (Self or Others?) *
-            </label>
+              borderRadius: '8px',
+              border: '1px solid #cbd5e1',
+              outline: 'none',
+              resize: 'vertical',
+              fontFamily: 'inherit',
+              background: '#ffffff',
+              marginBottom: '0.65rem'
+            }}
+          />
 
-            {/* 3 Options: Self / Others / Both */}
-            <div style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(3, 1fr)',
-              gap: '0.5rem',
-              marginBottom: '0.75rem'
-            }}>
-              <button
-                type="button"
-                onClick={() => setAssigneeMode('Self')}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '0.4rem',
-                  padding: '8px 10px',
-                  borderRadius: '8px',
-                  fontSize: '0.82rem',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  border: assigneeMode === 'Self' ? '2px solid #2563eb' : '1px solid #cbd5e1',
-                  background: assigneeMode === 'Self' ? '#eff6ff' : '#ffffff',
-                  color: assigneeMode === 'Self' ? '#1d4ed8' : '#475569',
-                  transition: 'all 0.15s ease'
-                }}
-              >
-                <User size={15} />
-                Self Only
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setAssigneeMode('Others')}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '0.4rem',
-                  padding: '8px 10px',
-                  borderRadius: '8px',
-                  fontSize: '0.82rem',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  border: assigneeMode === 'Others' ? '2px solid #2563eb' : '1px solid #cbd5e1',
-                  background: assigneeMode === 'Others' ? '#eff6ff' : '#ffffff',
-                  color: assigneeMode === 'Others' ? '#1d4ed8' : '#475569',
-                  transition: 'all 0.15s ease'
-                }}
-              >
-                <Users size={15} />
-                Others Only
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setAssigneeMode('Both')}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '0.4rem',
-                  padding: '8px 10px',
-                  borderRadius: '8px',
-                  fontSize: '0.82rem',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  border: assigneeMode === 'Both' ? '2px solid #2563eb' : '1px solid #cbd5e1',
-                  background: assigneeMode === 'Both' ? '#eff6ff' : '#ffffff',
-                  color: assigneeMode === 'Both' ? '#1d4ed8' : '#475569',
-                  transition: 'all 0.15s ease'
-                }}
-              >
-                <UserPlus size={15} />
-                Both (Self & Others)
-              </button>
-            </div>
-
-            {/* If Others or Both is selected, render multi-select colleague list */}
-            {(assigneeMode === 'Others' || assigneeMode === 'Both') && (
-              <div style={{
-                background: '#f8fafc',
-                border: missingFields.includes('assignees') ? '2px solid #ef4444' : '1px solid #e2e8f0',
-                borderRadius: '8px',
-                padding: '0.75rem',
-              }}>
-                <div style={{ fontSize: '0.75rem', fontWeight: 600, color: '#64748b', marginBottom: '0.5rem' }}>
-                  Select colleagues from employee roster:
-                </div>
-                <div style={{
-                  maxHeight: '140px',
-                  overflowY: 'auto',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '0.4rem'
-                }}>
-                  {activeMembers
-                    .filter(m => m.id !== currentUser.id && !isStrictCeo(m))
-                    .length === 0 ? (
-                    <div style={{ padding: '0.75rem', textAlign: 'center', fontSize: '0.75rem', color: '#94a3b8' }}>
-                      No other active team members available for assignment.
-                    </div>
-                  ) : (
-                    activeMembers
-                      .filter(m => m.id !== currentUser.id && !isStrictCeo(m))
-                      .map(member => {
-                        const isSelected = selectedOthersIds.includes(member.id);
-                        return (
-                          <label
-                            key={member.id}
-                            style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: '0.6rem',
-                              padding: '6px 10px',
-                              borderRadius: '6px',
-                              background: isSelected ? '#dbeafe' : '#ffffff',
-                              border: isSelected ? '1px solid #93c5fd' : '1px solid #e2e8f0',
-                              cursor: 'pointer',
-                              fontSize: '0.8rem',
-                              transition: 'all 0.12s ease'
-                            }}
-                          >
-                            <input
-                              type="checkbox"
-                              checked={isSelected}
-                              onChange={(e) => {
-                                if (e.target.checked) {
-                                  setSelectedOthersIds(prev => [...prev, member.id]);
-                                } else {
-                                  setSelectedOthersIds(prev => prev.filter(id => id !== member.id));
-                                }
-                              }}
-                            />
-                            <span style={{
-                              width: '24px',
-                              height: '24px',
-                              borderRadius: '50%',
-                              background: '#2563eb',
-                              color: '#ffffff',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              fontSize: '0.65rem',
-                              fontWeight: 700,
-                              overflow: 'hidden'
-                            }}>
-                              {member.avatar?.startsWith('/') || member.avatar?.startsWith('http') ? (
-                                <img src={member.avatar} alt={member.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                              ) : (
-                                member.avatar || member.name.slice(0, 2).toUpperCase()
-                              )}
-                            </span>
-                            <span style={{ fontWeight: 600, color: '#1e293b' }}>{member.name}</span>
-                            <span style={{ color: '#64748b', fontSize: '0.72rem' }}>
-                              ({member.designation} • {member.department})
-                            </span>
-                          </label>
-                        );
-                      })
-                  )}
-                </div>
-              </div>
-            )}
-
-            {/* Display Selected Assignees Summary */}
-            <div style={{ marginTop: '0.5rem', display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
-              <span style={{ fontSize: '0.75rem', color: '#64748b' }}>Assigned ({getAssignees().length}):</span>
-              {getAssignees().map(a => (
-                <span
-                  key={a.id}
-                  style={{
-                    background: '#f1f5f9',
-                    border: '1px solid #cbd5e1',
-                    borderRadius: '9999px',
-                    padding: '2px 8px',
-                    fontSize: '0.72rem',
-                    fontWeight: 600,
-                    color: '#334155'
-                  }}
-                >
-                  {a.name} {a.id === currentUser.id ? '(You)' : ''}
-                </span>
-              ))}
-            </div>
-          </div>
-
-          {/* Flowchart 6 Steps 5, 6, 7: Project, Location, Department Dropdowns */}
+          {/* Per-task Due Date & Priority */}
           <div style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 150px), 1fr))',
-            gap: '1rem',
-            marginBottom: '1.25rem'
+            gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 160px), 1fr))',
+            gap: '0.65rem',
+            marginBottom: '0.65rem'
           }}>
-            {/* Project / Operational Initiative */}
             <div>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.35rem' }}>
-                <label style={{
-                  fontSize: '0.82rem',
-                  fontWeight: 700,
-                  color: '#334155'
-                }}>
-                  Project / Initiative
-                </label>
-                <span style={{ fontSize: '0.68rem', color: '#64748b', fontWeight: 600 }}>
-                  (Optional)
-                </span>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.25rem' }}>
+                <label style={{ fontSize: '0.74rem', fontWeight: 700, color: '#334155' }}>Due Date *</label>
+                <div style={{ display: 'flex', gap: '4px' }}>
+                  <button
+                    type="button"
+                    onClick={() => updateExtra({ dueDate: getTodayStr() })}
+                    style={{
+                      fontSize: '0.65rem',
+                      fontWeight: 700,
+                      padding: '1px 5px',
+                      borderRadius: '4px',
+                      border: '1px solid #bfdbfe',
+                      background: extra.dueDate === getTodayStr() ? '#2563eb' : '#eff6ff',
+                      color: extra.dueDate === getTodayStr() ? '#ffffff' : '#1d4ed8',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    Today
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => updateExtra({ dueDate: getTomorrowStr() })}
+                    style={{
+                      fontSize: '0.65rem',
+                      fontWeight: 700,
+                      padding: '1px 5px',
+                      borderRadius: '4px',
+                      border: '1px solid #bfdbfe',
+                      background: extra.dueDate === getTomorrowStr() ? '#2563eb' : '#eff6ff',
+                      color: extra.dueDate === getTomorrowStr() ? '#ffffff' : '#1d4ed8',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    Tomorrow
+                  </button>
+                </div>
               </div>
-              <select
-                value={isCustomProject ? '__CUSTOM__' : project}
+              <input
+                type="date"
+                value={extra.dueDate}
                 onChange={(e) => {
-                  if (e.target.value === '__CUSTOM__') {
-                    setIsCustomProject(true);
-                  } else {
-                    setIsCustomProject(false);
-                    setProject(e.target.value);
+                  updateExtra({ dueDate: e.target.value });
+                  if (missingFields.includes('extraDueDates')) {
+                    setMissingFields(prev => prev.filter(f => f !== 'extraDueDates'));
                   }
                 }}
                 style={{
                   width: '100%',
-                  padding: '8px 10px',
-                  fontSize: '0.84rem',
-                  borderRadius: '8px',
+                  padding: '7px 9px',
+                  fontSize: '0.8rem',
+                  borderRadius: '7px',
+                  border: (missingFields.includes('extraDueDates') && !extra.dueDate) ? '2px solid #ef4444' : '1px solid #cbd5e1',
+                  background: '#ffffff',
+                  outline: 'none'
+                }}
+              />
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 700, color: '#334155', marginBottom: '0.25rem' }}>
+                Priority *
+              </label>
+              <div style={{ display: 'flex', gap: '4px' }}>
+                {(['URGENT', 'HIGH', 'NORMAL'] as TaskPriority[]).map(p => {
+                  const isSelected = extra.priority === p;
+                  const bg = p === 'URGENT' ? '#fee2e2' : p === 'HIGH' ? '#ffedd5' : '#e0e7ff';
+                  const activeBg = p === 'URGENT' ? '#ef4444' : p === 'HIGH' ? '#f97316' : '#3b82f6';
+                  const text = p === 'URGENT' ? '#991b1b' : p === 'HIGH' ? '#9a3412' : '#1e40af';
+                  return (
+                    <button
+                      key={p}
+                      type="button"
+                      onClick={() => updateExtra({ priority: p })}
+                      style={{
+                        flex: 1,
+                        padding: '7px 4px',
+                        fontSize: '0.7rem',
+                        fontWeight: 700,
+                        borderRadius: '6px',
+                        border: isSelected ? 'none' : '1px solid #cbd5e1',
+                        background: isSelected ? activeBg : bg,
+                        color: isSelected ? '#ffffff' : text,
+                        cursor: 'pointer'
+                      }}
+                    >
+                      {p}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          {/* Per-task Project, Location, Department */}
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 140px), 1fr))',
+            gap: '0.65rem',
+            marginBottom: extraPastDue ? '0.65rem' : '0.55rem'
+          }}>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 700, color: '#334155', marginBottom: '0.25rem' }}>
+                Project
+              </label>
+              <select
+                value={extra.project}
+                onChange={(e) => updateExtra({ project: e.target.value })}
+                style={{
+                  width: '100%',
+                  padding: '7px 8px',
+                  fontSize: '0.78rem',
+                  borderRadius: '7px',
                   border: '1px solid #cbd5e1',
                   background: '#ffffff',
                   outline: 'none'
@@ -1212,87 +1116,48 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({ onClose }) => 
                 {projectOptions.map(p => (
                   <option key={p} value={p}>{p}</option>
                 ))}
-                <option value="__CUSTOM__">Enter Custom Project / Site Name...</option>
+                {!projectOptions.includes(extra.project) && extra.project && (
+                  <option value={extra.project}>{extra.project}</option>
+                )}
               </select>
-
-              {isCustomProject && (
-                <div style={{ marginTop: '0.45rem' }}>
-                  <input
-                    type="text"
-                    value={customProjectName}
-                    onChange={(e) => setCustomProjectName(e.target.value)}
-                    placeholder="Enter project or site name (e.g. Sunrise Enclave, Villa Project, Client Demo...)"
-                    style={{
-                      width: '100%',
-                      padding: '7px 10px',
-                      fontSize: '0.82rem',
-                      borderRadius: '6px',
-                      border: '1.5px solid #3b82f6',
-                      background: '#eff6ff',
-                      outline: 'none'
-                    }}
-                    autoFocus
-                  />
-                </div>
-              )}
             </div>
 
-            {/* Location */}
             <div>
-              <label style={{
-                display: 'block',
-                fontSize: '0.82rem',
-                fontWeight: 700,
-                color: missingFields.includes('location') ? '#dc2626' : '#334155',
-                marginBottom: '0.35rem'
-              }}>
-                Location *
+              <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 700, color: '#334155', marginBottom: '0.25rem' }}>
+                Location
               </label>
               <select
-                value={location}
-                onChange={(e) => setLocation(e.target.value)}
+                value={extra.location}
+                onChange={(e) => updateExtra({ location: e.target.value })}
                 style={{
                   width: '100%',
-                  padding: '8px 10px',
-                  fontSize: '0.84rem',
-                  borderRadius: '8px',
-                  border: missingFields.includes('location') ? '2px solid #ef4444' : '1px solid #cbd5e1',
+                  padding: '7px 8px',
+                  fontSize: '0.78rem',
+                  borderRadius: '7px',
+                  border: '1px solid #cbd5e1',
                   background: '#ffffff',
                   outline: 'none'
                 }}
               >
-                {(systemConfig?.masterLists?.locations || [
-                  'Jaipur',
-                  'Delhi NCR',
-                  'Mumbai',
-                  'Bengaluru',
-                  'Remote'
-                ]).map(l => (
+                {(systemConfig?.masterLists?.locations || ['Jaipur', 'Delhi NCR', 'Mumbai', 'Bengaluru', 'Remote']).map(l => (
                   <option key={l} value={l}>{l}</option>
                 ))}
               </select>
             </div>
 
-            {/* Department */}
             <div>
-              <label style={{
-                display: 'block',
-                fontSize: '0.82rem',
-                fontWeight: 700,
-                color: missingFields.includes('department') ? '#dc2626' : '#334155',
-                marginBottom: '0.35rem'
-              }}>
-                Department *
+              <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 700, color: '#334155', marginBottom: '0.25rem' }}>
+                Department
               </label>
               <select
-                value={department}
-                onChange={(e) => setDepartment(e.target.value)}
+                value={extra.department}
+                onChange={(e) => updateExtra({ department: e.target.value })}
                 style={{
                   width: '100%',
-                  padding: '8px 10px',
-                  fontSize: '0.84rem',
-                  borderRadius: '8px',
-                  border: missingFields.includes('department') ? '2px solid #ef4444' : '1px solid #cbd5e1',
+                  padding: '7px 8px',
+                  fontSize: '0.78rem',
+                  borderRadius: '7px',
+                  border: '1px solid #cbd5e1',
                   background: '#ffffff',
                   outline: 'none'
                 }}
@@ -1304,280 +1169,707 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({ onClose }) => 
             </div>
           </div>
 
-          {/* Flowchart 6 Step 8: Set Due Date and Priority */}
-          <div style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 150px), 1fr))',
-            gap: '1rem',
-            marginBottom: '1.25rem'
-          }}>
-            {/* Due Date with Today / Tomorrow shortcuts */}
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.35rem' }}>
-                <label style={{
-                  fontSize: '0.82rem',
-                  fontWeight: 700,
-                  color: missingFields.includes('dueDate') ? '#dc2626' : '#334155',
-                }}>
-                  Due Date *
-                </label>
-                <div style={{ display: 'flex', gap: '4px' }}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDueDate(getTodayStr());
-                      if (missingFields.includes('dueDate')) setMissingFields(prev => prev.filter(f => f !== 'dueDate'));
-                    }}
-                    style={{
-                      fontSize: '0.68rem',
-                      fontWeight: 700,
-                      padding: '1px 6px',
-                      borderRadius: '4px',
-                      border: '1px solid #bfdbfe',
-                      background: dueDate === getTodayStr() ? '#2563eb' : '#eff6ff',
-                      color: dueDate === getTodayStr() ? '#ffffff' : '#1d4ed8',
-                      cursor: 'pointer'
-                    }}
-                  >
-                    Today
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDueDate(getTomorrowStr());
-                      if (missingFields.includes('dueDate')) setMissingFields(prev => prev.filter(f => f !== 'dueDate'));
-                    }}
-                    style={{
-                      fontSize: '0.68rem',
-                      fontWeight: 700,
-                      padding: '1px 6px',
-                      borderRadius: '4px',
-                      border: '1px solid #bfdbfe',
-                      background: dueDate === getTomorrowStr() ? '#2563eb' : '#eff6ff',
-                      color: dueDate === getTomorrowStr() ? '#ffffff' : '#1d4ed8',
-                      cursor: 'pointer'
-                    }}
-                  >
-                    Tomorrow
-                  </button>
-                </div>
-              </div>
-              <input
-                type="date"
-                value={dueDate}
-                onChange={(e) => {
-                  setDueDate(e.target.value);
-                  if (missingFields.includes('dueDate')) {
-                    setMissingFields(prev => prev.filter(f => f !== 'dueDate'));
-                  }
-                }}
-                style={{
-                  width: '100%',
-                  padding: '8px 10px',
-                  fontSize: '0.84rem',
-                  borderRadius: '8px',
-                  border: missingFields.includes('dueDate') ? '2px solid #ef4444' : '1px solid #cbd5e1',
-                  outline: 'none'
-                }}
-              />
-            </div>
-
-            {/* Priority */}
-            <div>
-              <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, color: '#334155', marginBottom: '0.35rem' }}>
-                Priority *
-              </label>
-              <div style={{ display: 'flex', gap: '0.4rem' }}>
-                {(['URGENT', 'HIGH', 'NORMAL'] as TaskPriority[]).map(p => {
-                  const isSelected = priority === p;
-                  const bg = p === 'URGENT' ? '#fee2e2' : p === 'HIGH' ? '#ffedd5' : '#e0e7ff';
-                  const activeBg = p === 'URGENT' ? '#ef4444' : p === 'HIGH' ? '#f97316' : '#3b82f6';
-                  const text = p === 'URGENT' ? '#991b1b' : p === 'HIGH' ? '#9a3412' : '#1e40af';
-                  return (
-                    <button
-                      key={p}
-                      type="button"
-                      onClick={() => setPriority(p)}
-                      style={{
-                        flex: 1,
-                        padding: '8px 6px',
-                        fontSize: '0.75rem',
-                        fontWeight: 700,
-                        borderRadius: '6px',
-                        border: isSelected ? 'none' : '1px solid #cbd5e1',
-                        background: isSelected ? activeBg : bg,
-                        color: isSelected ? '#ffffff' : text,
-                        cursor: 'pointer',
-                        transition: 'all 0.12s',
-                        whiteSpace: 'nowrap',
-                        textAlign: 'center'
-                      }}
-                    >
-                      {p}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-
-          {/* Flowchart 6 Step 9: Past Due Date Logic */}
-          {isPastDue && (
+          {extraPastDue && (
             <div style={{
               background: '#fffbeb',
-              border: missingFields.includes('pastDueReason') ? '2px solid #ef4444' : '1px solid #fde68a',
-              borderRadius: '8px',
-              padding: '0.9rem',
-              marginBottom: '1.25rem',
-              boxShadow: missingFields.includes('pastDueReason') ? '0 0 0 3px rgba(239, 68, 68, 0.15)' : 'none'
+              border: (missingFields.includes('extraPastDueReasons') && !extra.pastDueReason.trim()) ? '2px solid #ef4444' : '1px solid #fde68a',
+              borderRadius: '7px',
+              padding: '0.65rem',
+              marginBottom: '0.55rem'
             }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: '#b45309', fontWeight: 700, fontSize: '0.82rem', marginBottom: '0.4rem' }}>
-                <AlertTriangle size={16} />
-                <span>Past Due Date Detected ({dueDate} is prior to today)</span>
+              <div style={{ fontSize: '0.74rem', fontWeight: 700, color: '#b45309', marginBottom: '0.3rem' }}>
+                Past Due Reason Required ({extra.dueDate}) *
               </div>
-              <p style={{ margin: '0 0 0.5rem', fontSize: '0.75rem', color: '#92400e' }}>
-                Corporate governance mandates an audit justification reason when backdating deliverables.
-              </p>
-              <textarea
-                rows={2}
-                placeholder="Enter mandatory justification reason for past due date (e.g. Backfilled deliverable from weekend site inspection)..."
-                value={pastDueReason}
+              <input
+                type="text"
+                placeholder="Enter mandatory justification for past due date..."
+                value={extra.pastDueReason}
                 onChange={(e) => {
-                  setPastDueReason(e.target.value);
-                  if (missingFields.includes('pastDueReason')) {
-                    setMissingFields(prev => prev.filter(f => f !== 'pastDueReason'));
+                  updateExtra({ pastDueReason: e.target.value });
+                  if (missingFields.includes('extraPastDueReasons')) {
+                    setMissingFields(prev => prev.filter(f => f !== 'extraPastDueReasons'));
                   }
                 }}
                 style={{
                   width: '100%',
-                  padding: '8px 10px',
-                  fontSize: '0.82rem',
+                  padding: '6px 9px',
+                  fontSize: '0.78rem',
                   borderRadius: '6px',
-                  border: missingFields.includes('pastDueReason') ? '2px solid #ef4444' : '1px solid #fcd34d',
-                  outline: 'none',
-                  background: '#ffffff'
+                  border: '1px solid #fcd34d',
+                  background: '#ffffff',
+                  outline: 'none'
                 }}
               />
             </div>
           )}
 
-          {/* Flowchart 6 Step 10: Notes, Comments and Remarks */}
-          <div style={{ marginBottom: '1.25rem' }}>
-            <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, color: '#334155', marginBottom: '0.35rem' }}>
-              Notes, Comments & Remarks
-            </label>
-            <textarea
-              rows={2}
-              placeholder="Add supplementary notes, handover remarks, or operational comments..."
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              style={{
-                width: '100%',
-                padding: '8px 12px',
-                fontSize: '0.84rem',
-                borderRadius: '8px',
-                border: '1px solid #cbd5e1',
-                outline: 'none',
-                resize: 'vertical',
-                fontFamily: 'inherit'
-              }}
-            />
-          </div>
+          <input
+            type="text"
+            placeholder={`Notes / Remarks for Deliverable #${idx + 2} (optional)...`}
+            value={extra.notes}
+            onChange={(e) => updateExtra({ notes: e.target.value })}
+            style={{
+              width: '100%',
+              padding: '7px 10px',
+              fontSize: '0.78rem',
+              borderRadius: '7px',
+              border: '1px solid #cbd5e1',
+              background: '#ffffff',
+              outline: 'none'
+            }}
+          />
+      </div>
+      );
+          })}
 
-          {/* Flowchart 6 Step 11: Set Initial Status to Not Started */}
+      <div style={{ marginBottom: '1.25rem' }}>
+        <button
+          type="button"
+          onClick={() => {
+            const resolvedProject = isCustomProject ? (customProjectName.trim() || 'General Operations') : (project || 'General Operations');
+            setExtraTasks(prev => [
+              ...prev,
+              {
+                id: `extra-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                title: '',
+                description: '',
+                dueDate,
+                priority,
+                department,
+                project: resolvedProject,
+                location,
+                notes: '',
+                pastDueReason: '',
+              }
+            ]);
+          }}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '6px',
+            padding: '6px 12px',
+            fontSize: '0.78rem',
+            fontWeight: 700,
+            color: '#2563eb',
+            background: '#eff6ff',
+            border: '1px dashed #93c5fd',
+            borderRadius: '8px',
+            cursor: 'pointer'
+          }}
+        >
+          <Plus size={14} />
+          Add Another Task ({extraTasks.length + 1} queued)
+        </button>
+      </div>
+
+      {/* Flowchart 6 Step 4: Select one or more assignee (Self or others?) */}
+      <div style={{ marginBottom: '1.5rem' }}>
+        <label style={{
+          display: 'block',
+          fontSize: '0.82rem',
+          fontWeight: 700,
+          color: missingFields.includes('assignees') ? '#dc2626' : '#334155',
+          marginBottom: '0.5rem'
+        }}>
+          Assignee Selection (Self or Others?) *
+        </label>
+
+        {/* 3 Options: Self / Others / Both */}
+        <div style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(3, 1fr)',
+          gap: '0.5rem',
+          marginBottom: '0.75rem'
+        }}>
+          <button
+            type="button"
+            onClick={() => setAssigneeMode('Self')}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '0.4rem',
+              padding: '8px 10px',
+              borderRadius: '8px',
+              fontSize: '0.82rem',
+              fontWeight: 700,
+              cursor: 'pointer',
+              border: assigneeMode === 'Self' ? '2px solid #2563eb' : '1px solid #cbd5e1',
+              background: assigneeMode === 'Self' ? '#eff6ff' : '#ffffff',
+              color: assigneeMode === 'Self' ? '#1d4ed8' : '#475569',
+              transition: 'all 0.15s ease'
+            }}
+          >
+            <User size={15} />
+            Self Only
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setAssigneeMode('Others')}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '0.4rem',
+              padding: '8px 10px',
+              borderRadius: '8px',
+              fontSize: '0.82rem',
+              fontWeight: 700,
+              cursor: 'pointer',
+              border: assigneeMode === 'Others' ? '2px solid #2563eb' : '1px solid #cbd5e1',
+              background: assigneeMode === 'Others' ? '#eff6ff' : '#ffffff',
+              color: assigneeMode === 'Others' ? '#1d4ed8' : '#475569',
+              transition: 'all 0.15s ease'
+            }}
+          >
+            <Users size={15} />
+            Others Only
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setAssigneeMode('Both')}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '0.4rem',
+              padding: '8px 10px',
+              borderRadius: '8px',
+              fontSize: '0.82rem',
+              fontWeight: 700,
+              cursor: 'pointer',
+              border: assigneeMode === 'Both' ? '2px solid #2563eb' : '1px solid #cbd5e1',
+              background: assigneeMode === 'Both' ? '#eff6ff' : '#ffffff',
+              color: assigneeMode === 'Both' ? '#1d4ed8' : '#475569',
+              transition: 'all 0.15s ease'
+            }}
+          >
+            <UserPlus size={15} />
+            Both (Self & Others)
+          </button>
+        </div>
+
+        {/* If Others or Both is selected, render multi-select colleague list */}
+        {(assigneeMode === 'Others' || assigneeMode === 'Both') && (
           <div style={{
             background: '#f8fafc',
-            border: '1px solid #e2e8f0',
+            border: missingFields.includes('assignees') ? '2px solid #ef4444' : '1px solid #e2e8f0',
             borderRadius: '8px',
-            padding: '0.75rem 1rem',
-            marginBottom: '1.5rem',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '1rem'
+            padding: '0.75rem',
           }}>
-            <div>
-              <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#1e293b' }}>
-                Initial Workflow Status: <span style={{ color: '#2563eb' }}>Not Started</span>
-              </div>
-              <div style={{ fontSize: '0.72rem', color: '#64748b' }}>
-                Per standard operating procedure, new tasks enter the ledger in &quot;Not Started&quot; status.
-              </div>
+            <div style={{ fontSize: '0.75rem', fontWeight: 600, color: '#64748b', marginBottom: '0.5rem' }}>
+              Select colleagues from employee roster:
             </div>
-            <span style={{
-              background: '#e0e7ff',
-              color: '#3730a3',
-              fontSize: '0.75rem',
-              fontWeight: 700,
-              padding: '4px 10px',
-              borderRadius: '9999px',
+            <div style={{
+              maxHeight: '140px',
+              overflowY: 'auto',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.4rem'
             }}>
-              Not Started
+              {activeMembers
+                .filter(m => m.id !== currentUser.id && !isStrictCeo(m))
+                .length === 0 ? (
+                <div style={{ padding: '0.75rem', textAlign: 'center', fontSize: '0.75rem', color: '#94a3b8' }}>
+                  No other active team members available for assignment.
+                </div>
+              ) : (
+                activeMembers
+                  .filter(m => m.id !== currentUser.id && !isStrictCeo(m))
+                  .map(member => {
+                    const isSelected = selectedOthersIds.includes(member.id);
+                    return (
+                      <label
+                        key={member.id}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '0.6rem',
+                          padding: '6px 10px',
+                          borderRadius: '6px',
+                          background: isSelected ? '#dbeafe' : '#ffffff',
+                          border: isSelected ? '1px solid #93c5fd' : '1px solid #e2e8f0',
+                          cursor: 'pointer',
+                          fontSize: '0.8rem',
+                          transition: 'all 0.12s ease'
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={(e) => {
+                            if (e.target.checked) {
+                              setSelectedOthersIds(prev => [...prev, member.id]);
+                            } else {
+                              setSelectedOthersIds(prev => prev.filter(id => id !== member.id));
+                            }
+                          }}
+                        />
+                        <span style={{
+                          width: '24px',
+                          height: '24px',
+                          borderRadius: '50%',
+                          background: '#2563eb',
+                          color: '#ffffff',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          fontSize: '0.65rem',
+                          fontWeight: 700,
+                          overflow: 'hidden'
+                        }}>
+                          {member.avatar?.startsWith('/') || member.avatar?.startsWith('http') ? (
+                            <img src={member.avatar} alt={member.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                          ) : (
+                            member.avatar || member.name.slice(0, 2).toUpperCase()
+                          )}
+                        </span>
+                        <span style={{ fontWeight: 600, color: '#1e293b' }}>{member.name}</span>
+                        <span style={{ color: '#64748b', fontSize: '0.72rem' }}>
+                          ({member.designation} • {member.department})
+                        </span>
+                      </label>
+                    );
+                  })
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Display Selected Assignees Summary */}
+        <div style={{ marginTop: '0.5rem', display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+          <span style={{ fontSize: '0.75rem', color: '#64748b' }}>Assigned ({getAssignees().length}):</span>
+          {getAssignees().map(a => (
+            <span
+              key={a.id}
+              style={{
+                background: '#f1f5f9',
+                border: '1px solid #cbd5e1',
+                borderRadius: '9999px',
+                padding: '2px 8px',
+                fontSize: '0.72rem',
+                fontWeight: 600,
+                color: '#334155'
+              }}
+            >
+              {a.name} {a.id === currentUser.id ? '(You)' : ''}
+            </span>
+          ))}
+        </div>
+      </div>
+
+      {/* Flowchart 6 Steps 5, 6, 7: Project, Location, Department Dropdowns */}
+      <div style={{
+        display: 'grid',
+        gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 150px), 1fr))',
+        gap: '1rem',
+        marginBottom: '1.25rem'
+      }}>
+        {/* Project / Operational Initiative */}
+        <div>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.35rem' }}>
+            <label style={{
+              fontSize: '0.82rem',
+              fontWeight: 700,
+              color: '#334155'
+            }}>
+              Project / Initiative
+            </label>
+            <span style={{ fontSize: '0.68rem', color: '#64748b', fontWeight: 600 }}>
+              (Optional)
             </span>
           </div>
+          <select
+            value={isCustomProject ? '__CUSTOM__' : project}
+            onChange={(e) => {
+              if (e.target.value === '__CUSTOM__') {
+                setIsCustomProject(true);
+              } else {
+                setIsCustomProject(false);
+                setProject(e.target.value);
+              }
+            }}
+            style={{
+              width: '100%',
+              padding: '8px 10px',
+              fontSize: '0.84rem',
+              borderRadius: '8px',
+              border: '1px solid #cbd5e1',
+              background: '#ffffff',
+              outline: 'none'
+            }}
+          >
+            {projectOptions.map(p => (
+              <option key={p} value={p}>{p}</option>
+            ))}
+            <option value="__CUSTOM__">Enter Custom Project / Site Name...</option>
+          </select>
 
-          {/* Flowchart 6 Step 12: Click Save -> Validation Check */}
-          <div style={{
+          {isCustomProject && (
+            <div style={{ marginTop: '0.45rem' }}>
+              <input
+                type="text"
+                value={customProjectName}
+                onChange={(e) => setCustomProjectName(e.target.value)}
+                placeholder="Enter project or site name (e.g. Sunrise Enclave, Villa Project, Client Demo...)"
+                style={{
+                  width: '100%',
+                  padding: '7px 10px',
+                  fontSize: '0.82rem',
+                  borderRadius: '6px',
+                  border: '1.5px solid #3b82f6',
+                  background: '#eff6ff',
+                  outline: 'none'
+                }}
+                autoFocus
+              />
+            </div>
+          )}
+        </div>
+
+        {/* Location */}
+        <div>
+          <label style={{
+            display: 'block',
+            fontSize: '0.82rem',
+            fontWeight: 700,
+            color: missingFields.includes('location') ? '#dc2626' : '#334155',
+            marginBottom: '0.35rem'
+          }}>
+            Location *
+          </label>
+          <select
+            value={location}
+            onChange={(e) => setLocation(e.target.value)}
+            style={{
+              width: '100%',
+              padding: '8px 10px',
+              fontSize: '0.84rem',
+              borderRadius: '8px',
+              border: missingFields.includes('location') ? '2px solid #ef4444' : '1px solid #cbd5e1',
+              background: '#ffffff',
+              outline: 'none'
+            }}
+          >
+            {(systemConfig?.masterLists?.locations || [
+              'Jaipur',
+              'Delhi NCR',
+              'Mumbai',
+              'Bengaluru',
+              'Remote'
+            ]).map(l => (
+              <option key={l} value={l}>{l}</option>
+            ))}
+          </select>
+        </div>
+
+        {/* Department */}
+        <div>
+          <label style={{
+            display: 'block',
+            fontSize: '0.82rem',
+            fontWeight: 700,
+            color: missingFields.includes('department') ? '#dc2626' : '#334155',
+            marginBottom: '0.35rem'
+          }}>
+            Department *
+          </label>
+          <select
+            value={department}
+            onChange={(e) => setDepartment(e.target.value)}
+            style={{
+              width: '100%',
+              padding: '8px 10px',
+              fontSize: '0.84rem',
+              borderRadius: '8px',
+              border: missingFields.includes('department') ? '2px solid #ef4444' : '1px solid #cbd5e1',
+              background: '#ffffff',
+              outline: 'none'
+            }}
+          >
+            {departmentOptions.map(d => (
+              <option key={d} value={d}>{d}</option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      {/* Flowchart 6 Step 8: Set Due Date and Priority */}
+      <div style={{
+        display: 'grid',
+        gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 150px), 1fr))',
+        gap: '1rem',
+        marginBottom: '1.25rem'
+      }}>
+        {/* Due Date with Today / Tomorrow shortcuts */}
+        <div>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.35rem' }}>
+            <label style={{
+              fontSize: '0.82rem',
+              fontWeight: 700,
+              color: missingFields.includes('dueDate') ? '#dc2626' : '#334155',
+            }}>
+              Due Date *
+            </label>
+            <div style={{ display: 'flex', gap: '4px' }}>
+              <button
+                type="button"
+                onClick={() => {
+                  setDueDate(getTodayStr());
+                  if (missingFields.includes('dueDate')) setMissingFields(prev => prev.filter(f => f !== 'dueDate'));
+                }}
+                style={{
+                  fontSize: '0.68rem',
+                  fontWeight: 700,
+                  padding: '1px 6px',
+                  borderRadius: '4px',
+                  border: '1px solid #bfdbfe',
+                  background: dueDate === getTodayStr() ? '#2563eb' : '#eff6ff',
+                  color: dueDate === getTodayStr() ? '#ffffff' : '#1d4ed8',
+                  cursor: 'pointer'
+                }}
+              >
+                Today
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setDueDate(getTomorrowStr());
+                  if (missingFields.includes('dueDate')) setMissingFields(prev => prev.filter(f => f !== 'dueDate'));
+                }}
+                style={{
+                  fontSize: '0.68rem',
+                  fontWeight: 700,
+                  padding: '1px 6px',
+                  borderRadius: '4px',
+                  border: '1px solid #bfdbfe',
+                  background: dueDate === getTomorrowStr() ? '#2563eb' : '#eff6ff',
+                  color: dueDate === getTomorrowStr() ? '#ffffff' : '#1d4ed8',
+                  cursor: 'pointer'
+                }}
+              >
+                Tomorrow
+              </button>
+            </div>
+          </div>
+          <input
+            type="date"
+            value={dueDate}
+            onChange={(e) => {
+              setDueDate(e.target.value);
+              if (missingFields.includes('dueDate')) {
+                setMissingFields(prev => prev.filter(f => f !== 'dueDate'));
+              }
+            }}
+            style={{
+              width: '100%',
+              padding: '8px 10px',
+              fontSize: '0.84rem',
+              borderRadius: '8px',
+              border: missingFields.includes('dueDate') ? '2px solid #ef4444' : '1px solid #cbd5e1',
+              outline: 'none'
+            }}
+          />
+        </div>
+
+        {/* Priority */}
+        <div>
+          <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, color: '#334155', marginBottom: '0.35rem' }}>
+            Priority *
+          </label>
+          <div style={{ display: 'flex', gap: '0.4rem' }}>
+            {(['URGENT', 'HIGH', 'NORMAL'] as TaskPriority[]).map(p => {
+              const isSelected = priority === p;
+              const bg = p === 'URGENT' ? '#fee2e2' : p === 'HIGH' ? '#ffedd5' : '#e0e7ff';
+              const activeBg = p === 'URGENT' ? '#ef4444' : p === 'HIGH' ? '#f97316' : '#3b82f6';
+              const text = p === 'URGENT' ? '#991b1b' : p === 'HIGH' ? '#9a3412' : '#1e40af';
+              return (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => setPriority(p)}
+                  style={{
+                    flex: 1,
+                    padding: '8px 6px',
+                    fontSize: '0.75rem',
+                    fontWeight: 700,
+                    borderRadius: '6px',
+                    border: isSelected ? 'none' : '1px solid #cbd5e1',
+                    background: isSelected ? activeBg : bg,
+                    color: isSelected ? '#ffffff' : text,
+                    cursor: 'pointer',
+                    transition: 'all 0.12s',
+                    whiteSpace: 'nowrap',
+                    textAlign: 'center'
+                  }}
+                >
+                  {p}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* Flowchart 6 Step 9: Past Due Date Logic */}
+      {isPastDue && (
+        <div style={{
+          background: '#fffbeb',
+          border: missingFields.includes('pastDueReason') ? '2px solid #ef4444' : '1px solid #fde68a',
+          borderRadius: '8px',
+          padding: '0.9rem',
+          marginBottom: '1.25rem',
+          boxShadow: missingFields.includes('pastDueReason') ? '0 0 0 3px rgba(239, 68, 68, 0.15)' : 'none'
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: '#b45309', fontWeight: 700, fontSize: '0.82rem', marginBottom: '0.4rem' }}>
+            <AlertTriangle size={16} />
+            <span>Past Due Date Detected ({dueDate} is prior to today)</span>
+          </div>
+          <p style={{ margin: '0 0 0.5rem', fontSize: '0.75rem', color: '#92400e' }}>
+            Corporate governance mandates an audit justification reason when backdating deliverables.
+          </p>
+          <textarea
+            rows={2}
+            placeholder="Enter mandatory justification reason for past due date (e.g. Backfilled deliverable from weekend site inspection)..."
+            value={pastDueReason}
+            onChange={(e) => {
+              setPastDueReason(e.target.value);
+              if (missingFields.includes('pastDueReason')) {
+                setMissingFields(prev => prev.filter(f => f !== 'pastDueReason'));
+              }
+            }}
+            style={{
+              width: '100%',
+              padding: '8px 10px',
+              fontSize: '0.82rem',
+              borderRadius: '6px',
+              border: missingFields.includes('pastDueReason') ? '2px solid #ef4444' : '1px solid #fcd34d',
+              outline: 'none',
+              background: '#ffffff'
+            }}
+          />
+        </div>
+      )}
+
+      {/* Flowchart 6 Step 10: Notes, Comments and Remarks */}
+      <div style={{ marginBottom: '1.25rem' }}>
+        <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, color: '#334155', marginBottom: '0.35rem' }}>
+          Notes, Comments & Remarks
+        </label>
+        <textarea
+          rows={2}
+          placeholder="Add supplementary notes, handover remarks, or operational comments..."
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+          style={{
+            width: '100%',
+            padding: '8px 12px',
+            fontSize: '0.84rem',
+            borderRadius: '8px',
+            border: '1px solid #cbd5e1',
+            outline: 'none',
+            resize: 'vertical',
+            fontFamily: 'inherit'
+          }}
+        />
+      </div>
+
+      {/* Flowchart 6 Step 11: Set Initial Status to Not Started */}
+      <div style={{
+        background: '#f8fafc',
+        border: '1px solid #e2e8f0',
+        borderRadius: '8px',
+        padding: '0.75rem 1rem',
+        marginBottom: '1.5rem',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: '1rem'
+      }}>
+        <div>
+          <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#1e293b' }}>
+            Initial Workflow Status: <span style={{ color: '#2563eb' }}>Not Started</span>
+          </div>
+          <div style={{ fontSize: '0.72rem', color: '#64748b' }}>
+            Per standard operating procedure, new tasks enter the ledger in &quot;Not Started&quot; status.
+          </div>
+        </div>
+        <span style={{
+          background: '#e0e7ff',
+          color: '#3730a3',
+          fontSize: '0.75rem',
+          fontWeight: 700,
+          padding: '4px 10px',
+          borderRadius: '9999px',
+        }}>
+          Not Started
+        </span>
+      </div>
+
+      {/* Flowchart 6 Step 12: Click Save -> Validation Check */}
+      <div style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'flex-end',
+        gap: '0.75rem',
+        paddingTop: '0.75rem',
+        borderTop: '1px solid #e2e8f0'
+      }}>
+        <button
+          type="button"
+          onClick={handleClose}
+          disabled={isSubmitting}
+          style={{
+            padding: '9px 18px',
+            fontSize: '0.85rem',
+            fontWeight: 600,
+            borderRadius: '8px',
+            border: '1px solid #cbd5e1',
+            background: '#ffffff',
+            color: '#475569',
+            cursor: 'pointer',
+          }}
+        >
+          Cancel
+        </button>
+
+        <button
+          type="submit"
+          disabled={isSubmitting}
+          style={{
+            padding: '9px 22px',
+            fontSize: '0.85rem',
+            fontWeight: 800,
+            borderRadius: '8px',
+            border: 'none',
+            background: isSubmitting ? '#93c5fd' : '#2563eb',
+            color: '#ffffff',
+            cursor: isSubmitting ? 'not-allowed' : 'pointer',
             display: 'flex',
             alignItems: 'center',
-            justifyContent: 'flex-end',
-            gap: '0.75rem',
-            paddingTop: '0.75rem',
-            borderTop: '1px solid #e2e8f0'
-          }}>
-            <button
-              type="button"
-              onClick={handleClose}
-              disabled={isSubmitting}
-              style={{
-                padding: '9px 18px',
-                fontSize: '0.85rem',
-                fontWeight: 600,
-                borderRadius: '8px',
-                border: '1px solid #cbd5e1',
-                background: '#ffffff',
-                color: '#475569',
-                cursor: 'pointer',
-              }}
-            >
-              Cancel
-            </button>
-
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              style={{
-                padding: '9px 22px',
-                fontSize: '0.85rem',
-                fontWeight: 800,
-                borderRadius: '8px',
-                border: 'none',
-                background: isSubmitting ? '#93c5fd' : '#2563eb',
-                color: '#ffffff',
-                cursor: isSubmitting ? 'not-allowed' : 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.5rem',
-                boxShadow: '0 4px 6px -1px rgba(37, 99, 235, 0.25)',
-                transition: 'background 0.15s ease'
-              }}
-            >
-              {isSubmitting ? (
-                <>
-                  <Loader2 size={16} className="animate-spin" />
-                  Creating Task...
-                </>
-              ) : (
-                <>
-                  <CheckCircle2 size={16} />
-                  {extraTasks.length > 0 ? `Save & Assign (${extraTasks.length + 1} Deliverables)` : 'Save & Assign Deliverable'}
-                </>
-              )}
-            </button>
-          </div>
-        </form>
+            gap: '0.5rem',
+            boxShadow: '0 4px 6px -1px rgba(37, 99, 235, 0.25)',
+            transition: 'background 0.15s ease'
+          }}
+        >
+          {isSubmitting ? (
+            <>
+              <Loader2 size={16} className="animate-spin" />
+              Creating Task...
+            </>
+          ) : (
+            <>
+              <CheckCircle2 size={16} />
+              {extraTasks.length > 0 ? `Save & Assign (${extraTasks.length + 1} Deliverables)` : 'Save & Assign Deliverable'}
+            </>
+          )}
+        </button>
       </div>
-    </div>
+    </form>
+      </div >
+    </div >
   );
 };
 export default CreateTaskModal;
