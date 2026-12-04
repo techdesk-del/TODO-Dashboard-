@@ -498,10 +498,6 @@ export const Sidebar: React.FC = () => {
             </button>
           )}
         </div>
-
-        <div className="sidebar-footer-note">
-          <strong>Live Date Sync:</strong> Today is <strong>{formatDateDisplay(todayStr)}</strong>. Click any date to plan ahead.
-        </div>
       </aside>
     </>
   );
