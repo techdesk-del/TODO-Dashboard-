@@ -6,7 +6,7 @@ import { INITIAL_TASKS, INITIAL_MEMBERS, INITIAL_AUDIT_LOGS, INITIAL_SYSTEM_CONF
 import { getTodayStr } from '@/shared/lib/dateUtils';
 import { isCeoUser, isStrictCeo, canAccessAdminHr, canAccessWorkflows, canViewAuditTrail, getCanonicalDepartment, getCanonicalProject } from '@/shared/lib/rosterData';
 import { computeMultiAssigneeStatus } from '@/shared/lib/multiAssignee';
-import * as XLSX from 'xlsx';
+import { downloadWorkbook } from '@/frontend/lib/exportUtils';
 
 export type DBStatus = 'connected' | 'connecting' | 'fallback';
 
@@ -614,6 +614,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   //   3. SSE pushes task_mutation event → triggers refreshFromDB()
   //   4. Heartbeat poll also catches it within 1.5s as a safety net
   useEffect(() => {
+    if (currentUser.id === 'guest') return;
     let eventSource: EventSource | null = null;
     let isMounted = true;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -1080,7 +1081,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       bc?.close();
       window.removeEventListener('focus', onTabActive);
     };
-  }, [refreshFromDB]);
+  }, [refreshFromDB, currentUser.id]);
 
   // ── Persist tasks to localStorage as local cache
   useEffect(() => {
@@ -3372,14 +3373,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       { Metric: 'System Integrity Baseline', Value: systemConfig.versionBaseline }
     ];
 
-    const wb = XLSX.utils.book_new();
-    const ws1 = XLSX.utils.json_to_sheet(taskRows);
-    const ws2 = XLSX.utils.json_to_sheet(summaryRows);
-
-    XLSX.utils.book_append_sheet(wb, ws1, 'Task Register Details');
-    XLSX.utils.book_append_sheet(wb, ws2, 'Executive Summary & Ratios');
-
-    XLSX.writeFile(wb, `UrbanGaon_Todos_Executive_Report_${new Date().toISOString().split('T')[0]}.xlsx`);
+    downloadWorkbook(
+      {
+        sheets: [
+          { name: 'Task Register Details', rows: taskRows },
+          { name: 'Executive Summary & Ratios', rows: summaryRows },
+        ],
+      },
+      `UrbanGaon_Todos_Executive_Report_${new Date().toISOString().split('T')[0]}.xlsx`
+    );
 
     logAudit({
       action: 'EXPORTED',

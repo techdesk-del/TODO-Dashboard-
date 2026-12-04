@@ -17,6 +17,7 @@
     "@types/nodemailer": "^8.0.2",
     "bcryptjs": "^3.0.3",
     "canvas-confetti": "^1.9.4",
+    "exceljs": "^4.4.0",
     "jsonwebtoken": "^9.0.3",
     "lucide-react": "^1.16.0",
     "mongoose": "^9.10.1",
@@ -25,7 +26,7 @@
     "nodemailer": "^10.0.10",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "xlsx": "^0.18.5"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/canvas-confetti": "^1.9.0",

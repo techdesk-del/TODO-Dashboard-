@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { parseSpeechOrTextCommand } from '@/shared/lib/aiParser';
 import { requireAuth, sanitizeInput } from '@/lib/security';
 import { checkRateLimit } from '@/lib/rateLimiter';
+import { aiParseSchema, formatZodError } from '@/lib/validation';
 
 export async function POST(request: NextRequest) {
   try {
@@ -16,14 +17,14 @@ export async function POST(request: NextRequest) {
     if (rateLimitError) return rateLimitError;
 
     const rawBody = await request.json().catch(() => ({}));
-    const body = sanitizeInput(rawBody);
-    const prompt = typeof body.prompt === 'string' ? body.prompt.slice(0, 4000) : '';
-    const currentUser = body.currentUser;
+    const parsedBody = aiParseSchema.safeParse(sanitizeInput(rawBody));
+    if (!parsedBody.success) return formatZodError(parsedBody.error);
+    const { prompt, currentUser } = parsedBody.data;
     if (!prompt) {
       return NextResponse.json({ success: false, error: 'Prompt is required' }, { status: 400 });
     }
 
-    const parsed = parseSpeechOrTextCommand(prompt, currentUser);
+    const parsed = parseSpeechOrTextCommand(prompt, currentUser as any);
     return NextResponse.json({
       success: true,
       extracted: parsed,

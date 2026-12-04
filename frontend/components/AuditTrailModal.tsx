@@ -17,7 +17,7 @@ import {
   ChevronsLeft,
   ChevronsRight
 } from 'lucide-react';
-import * as XLSX from 'xlsx';
+import { downloadWorkbook } from '@/frontend/lib/exportUtils';
 import { canViewAuditTrail } from '@/shared/lib/rosterData';
 
 export const AuditTrailModal: React.FC = () => {
@@ -298,23 +298,23 @@ export const AuditTrailModal: React.FC = () => {
       { 'Executive Compliance Property': 'Cryptographic Integrity Status', 'Value': 'PASSED (Cryptographic Checksums Validated)' }
     ];
 
-    const wb = XLSX.utils.book_new();
-    const ws1 = XLSX.utils.json_to_sheet(dataRows);
-    const ws2 = XLSX.utils.json_to_sheet(summaryRows);
-
-    // Auto-fit column widths
-    ws1['!cols'] = [
-      { wch: 10 }, { wch: 18 }, { wch: 28 }, { wch: 15 }, { wch: 15 },
-      { wch: 28 }, { wch: 16 }, { wch: 20 }, { wch: 32 }, { wch: 24 },
-      { wch: 24 }, { wch: 28 }, { wch: 20 }, { wch: 16 }, { wch: 22 },
-      { wch: 28 }, { wch: 45 }
-    ];
-    ws2['!cols'] = [{ wch: 35 }, { wch: 60 }];
-
-    XLSX.utils.book_append_sheet(wb, ws1, 'Audit Trail Ledger');
-    XLSX.utils.book_append_sheet(wb, ws2, 'Compliance Attestation');
-
-    XLSX.writeFile(wb, `UrbanGaon_Compliance_Audit_Workbook_${new Date().toISOString().split('T')[0]}.xlsx`);
+    downloadWorkbook(
+      {
+        sheets: [
+          {
+            name: 'Audit Trail Ledger',
+            rows: dataRows,
+            colWidths: [10, 18, 28, 15, 15, 28, 16, 20, 32, 24, 24, 28, 20, 16, 22, 28, 45],
+          },
+          {
+            name: 'Compliance Attestation',
+            rows: summaryRows,
+            colWidths: [35, 60],
+          },
+        ],
+      },
+      `UrbanGaon_Compliance_Audit_Workbook_${new Date().toISOString().split('T')[0]}.xlsx`
+    );
 
     // Download as Excel or CSV and log the export itself
     logAudit({

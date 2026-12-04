@@ -15,6 +15,7 @@ import { OFFICIAL_ROSTER } from '@/shared/lib/rosterData';
 import { sendPasswordChangeConfirmationEmail } from '@/lib/email';
 import { checkRateLimit } from '@/lib/rateLimiter';
 import { sanitizeInput } from '@/lib/security';
+import { resetPasswordSchema, formatZodError } from '@/lib/validation';
 
 // GET: Validate if one-time reset link is valid and unused (Flowchart 4)
 export async function GET(req: NextRequest) {
@@ -98,8 +99,9 @@ export async function POST(req: NextRequest) {
     await connectDB();
 
     const rawBody = await req.json().catch(() => ({}));
-    const body = sanitizeInput(rawBody);
-    const { email, employeeId, identifier, code, newPassword } = body;
+    const parsed = resetPasswordSchema.safeParse(sanitizeInput(rawBody));
+    if (!parsed.success) return formatZodError(parsed.error);
+    const { email, employeeId, identifier, code, newPassword } = parsed.data;
 
     const rawIdentifier = String(identifier || employeeId || email || '').trim();
     if (!rawIdentifier || !code || !newPassword) {

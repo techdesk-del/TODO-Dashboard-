@@ -26,6 +26,7 @@ import { broadcastMemberMutation, broadcastTaskMutation } from '@/lib/events';
 import { OFFICIAL_ROSTER } from '@/shared/lib/rosterData';
 import type { AffectedLeaveTaskItem, OtherActiveLeaveTaskItem } from '@/lib/email';
 import { requireAuth, sanitizeInput } from '@/lib/security';
+import { leavePostSchema, formatZodError } from '@/lib/validation';
 
 function calculateInclusiveLeaveDays(startStr: string, endStr: string): number {
   try {
@@ -46,14 +47,15 @@ export async function POST(req: NextRequest) {
 
     await connectDB();
     const rawBody = await req.json().catch(() => ({}));
-    const body = sanitizeInput(rawBody);
+    const parsed = leavePostSchema.safeParse(sanitizeInput(rawBody));
+    if (!parsed.success) return formatZodError(parsed.error);
     const {
       memberId,
       leaveStartDate,
       leaveEndDate,
-      taskDueAction = 'AUTO_EXTEND', // 'AUTO_EXTEND' | 'FLAG_ADMIN'
+      taskDueAction,
       notes,
-    } = body;
+    } = parsed.data;
     const actorName = authUser.name;
     const actorRole = authUser.role;
 

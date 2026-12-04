@@ -8,9 +8,15 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { runOverdueAndNoReasonEvaluation } from '@/lib/overdueEngine';
+import { hasValidCronSecret, requireAuth, sanitizeInput } from '@/lib/security';
 
 export async function GET(req: NextRequest) {
   try {
+    if (!hasValidCronSecret(req)) {
+      const authCheck = requireAuth(req);
+      if ('errorResponse' in authCheck) return authCheck.errorResponse;
+    }
+
     const { searchParams } = new URL(req.url);
     const thresholdDays = searchParams.get('thresholdDays') ? parseInt(searchParams.get('thresholdDays')!, 10) : 3;
     const sendNotifications = searchParams.get('sendNotifications') !== 'false';
@@ -38,9 +44,14 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    if (!hasValidCronSecret(req)) {
+      const authCheck = requireAuth(req);
+      if ('errorResponse' in authCheck) return authCheck.errorResponse;
+    }
+
     let body: any = {};
     try {
-      body = await req.json();
+      body = sanitizeInput(await req.json());
     } catch {
       // empty json body
     }

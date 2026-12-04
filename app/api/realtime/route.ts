@@ -21,6 +21,7 @@ import { InAppNotificationModel } from '@/models/InAppNotification';
 import { SystemConfigModel } from '@/models/SystemConfig';
 import { AccessRequestModel } from '@/models/AccessRequest';
 import { realtimeEmitter, REALTIME_EVENTS } from '@/lib/events';
+import { getAuthenticatedUser } from '@/lib/security';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -30,6 +31,14 @@ const MAX_STREAM_DURATION_MS = 14000;
 const POLL_INTERVAL_MS = 1000;
 
 export async function GET(req: NextRequest) {
+  const authUser = getAuthenticatedUser(req);
+  if (!authUser) {
+    return new Response(JSON.stringify({ success: false, error: 'Authentication required' }), {
+      status: 401,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+
   const encoder = new TextEncoder();
   const connectedAt = new Date().toISOString();
 

@@ -54,8 +54,21 @@ for (const rel of [
   assert(src.includes('checkRateLimit('), `${rel} must enforce checkRateLimit`);
 }
 
-// 7. CSP header in next.config.ts
+// 7. CSP header in next.config.ts (production must not allow unsafe-eval)
 const nextCfg = read('next.config.ts');
 assert(nextCfg.includes('Content-Security-Policy'), 'next.config.ts must set Content-Security-Policy');
+assert(nextCfg.includes("process.env.NODE_ENV === 'production'") && nextCfg.includes("script-src 'self' 'unsafe-inline';"), 'Production CSP must not allow unsafe-eval');
+
+// 8. Cron, digest, overdue, and realtime routes must enforce auth/cron secret
+assert(read('app/api/cron/route.ts').includes('requireCronOrAdmin('), 'cron must enforce requireCronOrAdmin');
+assert(read('app/api/reminders/digest/route.ts').includes('requireCronOrAdmin('), 'digest must enforce requireCronOrAdmin');
+assert(read('app/api/tasks/evaluate-overdue/route.ts').includes('hasValidCronSecret('), 'evaluate-overdue must enforce auth/cron secret');
+assert(read('app/api/realtime/route.ts').includes('getAuthenticatedUser('), 'realtime SSE must require authentication');
+
+// 9. Vulnerable xlsx package must be replaced by exceljs + zod validation present
+const pkg = JSON.parse(read('package.json'));
+assert(!pkg.dependencies.xlsx, 'Vulnerable xlsx package must be removed');
+assert(pkg.dependencies.exceljs, 'exceljs must be installed');
+assert(pkg.dependencies.zod, 'zod must be installed');
 
 console.log('✓ All security hardening regression checks passed!');

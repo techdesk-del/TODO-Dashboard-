@@ -9,6 +9,7 @@ import connectDB from '@/lib/db';
 import { InAppNotificationModel } from '@/models/InAppNotification';
 import { broadcastNotificationMutation } from '@/lib/events';
 import { requireAuth, sanitizeInput } from '@/lib/security';
+import { notificationPatchSchema, formatZodError } from '@/lib/validation';
 
 export async function GET(req: NextRequest) {
   try {
@@ -66,8 +67,9 @@ export async function PATCH(req: NextRequest) {
 
     await connectDB();
     const rawBody = await req.json().catch(() => ({}));
-    const body = sanitizeInput(rawBody);
-    const { notificationId, email, markAllRead } = body;
+    const parsed = notificationPatchSchema.safeParse(sanitizeInput(rawBody));
+    if (!parsed.success) return formatZodError(parsed.error);
+    const { notificationId, email, markAllRead } = parsed.data;
     const isAdminOrFounder = authUser.role === 'SUPER_ADMIN' || authUser.role === 'ADMIN' || authUser.isFounder;
     const callerEmail = authUser.email.trim().toLowerCase();
 

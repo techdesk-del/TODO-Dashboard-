@@ -10,6 +10,7 @@ import { SystemConfigModel } from '@/models/SystemConfig';
 import { isNonWorkingDay } from '@/shared/lib/holidayData';
 import { getTodayStr } from '@/shared/lib/dateUtils';
 import { runMorningDigest } from '@/lib/digestEngine';
+import { requireCronOrAdmin, sanitizeInput } from '@/lib/security';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -18,6 +19,9 @@ export const maxDuration = 60;
 
 export async function GET(req: NextRequest) {
   try {
+    const authCheck = requireCronOrAdmin(req);
+    if ('errorResponse' in authCheck) return authCheck.errorResponse;
+
     initServerCron();
     const { searchParams } = new URL(req.url);
     const action = searchParams.get('action');
@@ -131,8 +135,12 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    const authCheck = requireCronOrAdmin(req);
+    if ('errorResponse' in authCheck) return authCheck.errorResponse;
+
     initServerCron();
-    const body = await req.json().catch(() => ({}));
+    const rawBody = await req.json().catch(() => ({}));
+    const body = sanitizeInput(rawBody);
     const action = body.action || 'rollover';
 
     if (action === 'rollover') {

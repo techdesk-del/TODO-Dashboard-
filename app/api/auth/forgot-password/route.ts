@@ -14,6 +14,7 @@ import { OFFICIAL_ROSTER } from '@/shared/lib/rosterData';
 import { sendPasswordResetEmail } from '@/lib/email';
 import { checkRateLimit } from '@/lib/rateLimiter';
 import { sanitizeInput } from '@/lib/security';
+import { forgotPasswordSchema, formatZodError } from '@/lib/validation';
 
 export async function POST(req: NextRequest) {
   try {
@@ -29,8 +30,9 @@ export async function POST(req: NextRequest) {
     syncOfficialRosterToDB().catch(() => { });
 
     const rawBody = await req.json().catch(() => ({}));
-    const body = sanitizeInput(rawBody);
-    const { email, employeeId, identifier } = body;
+    const parsed = forgotPasswordSchema.safeParse(sanitizeInput(rawBody));
+    if (!parsed.success) return formatZodError(parsed.error);
+    const { email, employeeId, identifier } = parsed.data;
 
     const rawIdentifier = String(identifier || employeeId || email || '').trim();
     if (!rawIdentifier) {

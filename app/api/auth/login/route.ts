@@ -16,6 +16,7 @@ import { sendSecurityLockoutAlertEmail, sendTwoFactorOtpEmail } from '@/lib/emai
 import { isStrictCeo, OFFICIAL_ROSTER } from '@/shared/lib/rosterData';
 import { checkRateLimit } from '@/lib/rateLimiter';
 import { sanitizeInput, withSecurityHeaders } from '@/lib/security';
+import { loginSchema, formatZodError } from '@/lib/validation';
 
 export async function POST(req: NextRequest) {
   try {
@@ -31,8 +32,9 @@ export async function POST(req: NextRequest) {
     syncOfficialRosterToDB().catch(() => { });
 
     const rawBody = await req.json().catch(() => ({}));
-    const body = sanitizeInput(rawBody);
-    const { email, employeeId, identifier, password, twoFactorCode } = body;
+    const parsed = loginSchema.safeParse(sanitizeInput(rawBody));
+    if (!parsed.success) return formatZodError(parsed.error);
+    const { email, employeeId, identifier, password, twoFactorCode } = parsed.data;
 
     const rawIdentifier = String(identifier || employeeId || email || '').trim();
     if (!rawIdentifier || !password) {

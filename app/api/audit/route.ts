@@ -10,6 +10,7 @@ import { AuditLogModel } from '@/models/AuditLog';
 import { INITIAL_AUDIT_LOGS } from '@/shared/lib/mockData';
 import { canViewAuditTrail } from '@/shared/lib/rosterData';
 import { getAuthenticatedUser, requireAuth, sanitizeInput } from '@/lib/security';
+import { auditPostSchema, formatZodError } from '@/lib/validation';
 import { broadcastAuditLog } from '@/lib/events';
 
 async function seedAuditIfEmpty() {
@@ -75,13 +76,9 @@ export async function POST(req: NextRequest) {
     await connectDB();
 
     const rawBody = await req.json().catch(() => ({}));
-    const body = sanitizeInput(rawBody);
-    if (!body.action) {
-      return NextResponse.json(
-        { success: false, error: 'Missing required audit field: action' },
-        { status: 400 }
-      );
-    }
+    const parsed = auditPostSchema.safeParse(sanitizeInput(rawBody));
+    if (!parsed.success) return formatZodError(parsed.error);
+    const body = parsed.data;
 
     const entry = await AuditLogModel.create({
       id: body.id || `audit-${Date.now()}-${Math.floor(Math.random() * 1000)}`,

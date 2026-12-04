@@ -581,6 +581,7 @@ export const EmployeeLoginGate: React.FC<EmployeeLoginGateProps> = ({ onSuccess 
                 />
                 <button
                   type="button"
+                  onMouseDown={(e) => e.preventDefault()}
                   onClick={() => setShowPassword((prev) => !prev)}
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
                   style={{
@@ -594,6 +595,9 @@ export const EmployeeLoginGate: React.FC<EmployeeLoginGateProps> = ({ onSuccess 
                     color: '#64748b',
                     padding: '4px',
                     display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    zIndex: 2,
                   }}
                 >
                   {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
@@ -657,7 +661,9 @@ export const EmployeeLoginGate: React.FC<EmployeeLoginGateProps> = ({ onSuccess 
                   />
                   <button
                     type="button"
+                    onMouseDown={(e) => e.preventDefault()}
                     onClick={() => setShowNewPassword((prev) => !prev)}
+                    aria-label={showNewPassword ? 'Hide password' : 'Show password'}
                     style={{
                       position: 'absolute',
                       right: '10px',
@@ -669,6 +675,9 @@ export const EmployeeLoginGate: React.FC<EmployeeLoginGateProps> = ({ onSuccess 
                       color: '#64748b',
                       padding: '4px',
                       display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      zIndex: 2,
                     }}
                   >
                     {showNewPassword ? <EyeOff size={17} /> : <Eye size={17} />}

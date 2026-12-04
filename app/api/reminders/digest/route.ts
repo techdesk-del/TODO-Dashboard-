@@ -11,15 +11,19 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { runMorningDigest } from '@/lib/digestEngine';
+import { requireCronOrAdmin, sanitizeInput } from '@/lib/security';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
 export async function POST(req: NextRequest) {
   try {
+    const authCheck = requireCronOrAdmin(req);
+    if ('errorResponse' in authCheck) return authCheck.errorResponse;
+
     let body: Record<string, any> = {};
     try {
-      body = await req.json();
+      body = sanitizeInput(await req.json());
     } catch {
       // empty body
     }

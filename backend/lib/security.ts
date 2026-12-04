@@ -8,6 +8,7 @@
  * 4. OWASP Recommended Security Response Headers
  */
 
+import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyJwtToken, TokenPayload } from '@/lib/auth';
 import type { Role } from '@/types';
@@ -129,5 +130,31 @@ export function withSecurityHeaders(response: NextResponse): NextResponse {
   response.headers.set('X-XSS-Protection', '1; mode=block');
   response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
   return response;
+}
+
+/**
+ * Verifies either a valid ADMIN/SUPER_ADMIN JWT or a server-side CRON_SECRET / JWT_SECRET
+ * supplied via `x-cron-secret` or `Authorization: Bearer <secret>` using constant-time comparison.
+ */
+export function hasValidCronSecret(req: NextRequest): boolean {
+  const expected = (process.env.CRON_SECRET || process.env.JWT_SECRET || '').trim();
+  if (!expected) return false;
+  const authHeader = req.headers.get('authorization') || '';
+  const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  const candidate = (req.headers.get('x-cron-secret') || bearer || '').trim();
+  if (!candidate) return false;
+  const a = Buffer.from(candidate);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
+export function requireCronOrAdmin(req: NextRequest): { ok: true; actorName: string; actorRole: Role } | { errorResponse: NextResponse } {
+  if (hasValidCronSecret(req)) {
+    return { ok: true, actorName: 'Automated Cron Scheduler', actorRole: 'SUPER_ADMIN' };
+  }
+  const authCheck = requireAuth(req, ['SUPER_ADMIN', 'ADMIN']);
+  if ('errorResponse' in authCheck) return authCheck;
+  return { ok: true, actorName: authCheck.user.name, actorRole: authCheck.user.role };
 }
 

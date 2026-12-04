@@ -12,10 +12,19 @@
  * 5. Automatic Audit Trail Logging
  */
 
-import * as XLSX from 'xlsx';
 import type { Task, AuditLogEntry, TeamMember, Role } from '@/types';
 import { canViewAuditTrail } from '@/shared/lib/rosterData';
 import { isTaskForDate } from '@/shared/lib/dateUtils';
+
+export interface ExportSheetData {
+  name: string;
+  rows: Record<string, unknown>[];
+  colWidths?: number[];
+}
+
+export interface ExportWorkbookData {
+  sheets: ExportSheetData[];
+}
 
 export type ExportType = 'DAILY' | 'MONTHLY' | 'DATE_WISE' | 'WHOLE_TASKS' | 'USER_WISE';
 
@@ -133,7 +142,7 @@ export function generateMultiSheetExcelWorkbook(params: {
   currentUser: { id: string; name: string; email?: string; role: Role };
   filterOpts: ExportFilterOptions;
   includeAuditLogs?: boolean;
-}): { workbook: XLSX.WorkBook; filename: string; totalRowCount: number } {
+}): { workbook: ExportWorkbookData; filename: string; totalRowCount: number } {
   const { tasks, auditLogs = [], currentUser, filterOpts, includeAuditLogs } = params;
 
   // ── Sheet 1: One row per assignee with all task and status columns ──
@@ -214,29 +223,18 @@ export function generateMultiSheetExcelWorkbook(params: {
     };
   });
 
-  const wb = XLSX.utils.book_new();
-
-  // Create worksheets
-  const ws1 = XLSX.utils.json_to_sheet(sheet1Rows);
-  const ws2 = XLSX.utils.json_to_sheet(sheet2Rows);
-
-  // Column width hints
-  ws1['!cols'] = [
-    { wch: 8 }, { wch: 18 }, { wch: 32 }, { wch: 12 }, { wch: 22 },
-    { wch: 26 }, { wch: 20 }, { wch: 20 }, { wch: 16 }, { wch: 25 },
-    { wch: 14 }, { wch: 12 }, { wch: 20 }, { wch: 18 }, { wch: 30 },
-    { wch: 22 }, { wch: 20 }, { wch: 14 }
+  const sheets: ExportSheetData[] = [
+    {
+      name: 'Sheet1 - Assignee Details',
+      rows: sheet1Rows,
+      colWidths: [8, 18, 32, 12, 22, 26, 20, 20, 16, 25, 14, 12, 20, 18, 30, 22, 20, 14],
+    },
+    {
+      name: 'Sheet2 - Task Register',
+      rows: sheet2Rows,
+      colWidths: [8, 18, 36, 16, 18, 12, 45, 20, 22, 22, 14, 12, 25, 25, 20, 22, 25, 22, 22, 35],
+    },
   ];
-
-  ws2['!cols'] = [
-    { wch: 8 }, { wch: 18 }, { wch: 36 }, { wch: 16 }, { wch: 18 },
-    { wch: 12 }, { wch: 45 }, { wch: 20 }, { wch: 22 }, { wch: 22 },
-    { wch: 14 }, { wch: 12 }, { wch: 25 }, { wch: 25 }, { wch: 20 },
-    { wch: 22 }, { wch: 25 }, { wch: 22 }, { wch: 22 }, { wch: 35 }
-  ];
-
-  XLSX.utils.book_append_sheet(wb, ws1, 'Sheet1 - Assignee Details');
-  XLSX.utils.book_append_sheet(wb, ws2, 'Sheet2 - Task Register');
 
   // ── Sheet 3: Executive Audit Log Forensics (CEO & Aakash Das Only) ──
   if (canViewAuditTrail(currentUser) && includeAuditLogs && auditLogs.length > 0) {
@@ -257,13 +255,11 @@ export function generateMultiSheetExcelWorkbook(params: {
       'Compliance Notes': sanitizeCellValue(log.notes || '')
     }));
 
-    const ws3 = XLSX.utils.json_to_sheet(sheet3Rows);
-    ws3['!cols'] = [
-      { wch: 10 }, { wch: 22 }, { wch: 24 }, { wch: 16 }, { wch: 20 },
-      { wch: 30 }, { wch: 22 }, { wch: 22 }, { wch: 24 }, { wch: 20 },
-      { wch: 16 }, { wch: 18 }, { wch: 25 }, { wch: 40 }
-    ];
-    XLSX.utils.book_append_sheet(wb, ws3, 'Sheet3 - Audit Forensics');
+    sheets.push({
+      name: 'Sheet3 - Audit Forensics',
+      rows: sheet3Rows,
+      colWidths: [10, 22, 24, 16, 20, 30, 22, 22, 24, 20, 16, 18, 25, 40],
+    });
   }
 
   const dateTag = new Date().toISOString().split('T')[0];
@@ -271,15 +267,52 @@ export function generateMultiSheetExcelWorkbook(params: {
   const filename = `UrbanGaon_Export_${typeTag}_${dateTag}.xlsx`;
 
   return {
-    workbook: wb,
+    workbook: { sheets },
     filename,
     totalRowCount: sheet1Rows.length
   };
 }
 
 /**
- * Triggers the browser file download directly
+ * Triggers the browser file download directly using ExcelJS (replaces vulnerable xlsx package)
  */
-export function downloadWorkbook(workbook: XLSX.WorkBook, filename: string): void {
-  XLSX.writeFile(workbook, filename);
+export function downloadWorkbook(workbook: ExportWorkbookData, filename: string): void {
+  void (async () => {
+    const ExcelJSModule = await import('exceljs');
+    const ExcelJS = (ExcelJSModule as any).default || ExcelJSModule;
+    const wb = new ExcelJS.Workbook();
+    wb.creator = 'UrbanGaon Enterprise Workspace';
+    wb.created = new Date();
+
+    for (const sheetDef of workbook.sheets) {
+      const safeName = sheetDef.name.replace(/[\\/*?:[\]]/g, '').slice(0, 31) || 'Sheet';
+      const ws = wb.addWorksheet(safeName);
+      const rows = sheetDef.rows || [];
+      if (rows.length > 0) {
+        const headers = Object.keys(rows[0]);
+        ws.columns = headers.map((key, idx) => ({
+          header: key,
+          key,
+          width: sheetDef.colWidths?.[idx] || 20,
+        }));
+        ws.getRow(1).font = { bold: true };
+        for (const row of rows) {
+          ws.addRow(row);
+        }
+      }
+    }
+
+    const buffer = await wb.xlsx.writeBuffer();
+    const blob = new Blob([buffer], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  })();
 }
