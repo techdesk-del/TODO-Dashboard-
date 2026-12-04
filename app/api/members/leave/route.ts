@@ -25,6 +25,7 @@ import { dispatchNotificationFlow } from '@/lib/notificationDispatcher';
 import { broadcastMemberMutation, broadcastTaskMutation } from '@/lib/events';
 import { OFFICIAL_ROSTER } from '@/shared/lib/rosterData';
 import type { AffectedLeaveTaskItem, OtherActiveLeaveTaskItem } from '@/lib/email';
+import { requireAuth, sanitizeInput } from '@/lib/security';
 
 function calculateInclusiveLeaveDays(startStr: string, endStr: string): number {
   try {
@@ -39,17 +40,22 @@ function calculateInclusiveLeaveDays(startStr: string, endStr: string): number {
 
 export async function POST(req: NextRequest) {
   try {
+    const authCheck = requireAuth(req, ['SUPER_ADMIN', 'ADMIN']);
+    if ('errorResponse' in authCheck) return authCheck.errorResponse;
+    const authUser = authCheck.user;
+
     await connectDB();
-    const body = await req.json();
+    const rawBody = await req.json().catch(() => ({}));
+    const body = sanitizeInput(rawBody);
     const {
       memberId,
       leaveStartDate,
       leaveEndDate,
       taskDueAction = 'AUTO_EXTEND', // 'AUTO_EXTEND' | 'FLAG_ADMIN'
       notes,
-      actorName = 'Admin HR',
-      actorRole = 'ADMIN',
     } = body;
+    const actorName = authUser.name;
+    const actorRole = authUser.role;
 
 
     if (!memberId || !leaveStartDate || !leaveEndDate) {

@@ -3,6 +3,7 @@
  * POST /api/auth/forgot-password — Request self-service password reset code via corporate email
  */
 
+import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import connectDB from '@/lib/db';
 import { UserModel } from '@/models/User';
@@ -25,7 +26,7 @@ export async function POST(req: NextRequest) {
 
     await connectDB();
     // Ensure roster is initialized
-    syncOfficialRosterToDB().catch(() => {});
+    syncOfficialRosterToDB().catch(() => { });
 
     const rawBody = await req.json().catch(() => ({}));
     const body = sanitizeInput(rawBody);
@@ -117,8 +118,8 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // Generate secure 6-digit verification code & expiring one-time link (Flowchart 4)
-    const resetCode = Math.floor(100000 + Math.random() * 900000).toString();
+    // Generate cryptographically secure 6-digit verification code & expiring one-time link (Flowchart 4)
+    const resetCode = crypto.randomInt(100000, 1000000).toString();
     const expiresMinutes = 15;
     const expiresDate = new Date(Date.now() + expiresMinutes * 60 * 1000);
 
@@ -152,12 +153,8 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      message: `Expiring reset link dispatched to corporate email ${targetDispatchEmail}. Check your inbox.`,
+      message: `If an account exists for ${targetDispatchEmail}, a verification code has been dispatched.`,
       email: cleanEmail,
-      accountEmail: user.email,
-      name: user.name,
-      resetCode,
-      resetLink,
       expiresMinutes,
       isTestAccount: emailResult.isTestAccount,
       previewUrl: emailResult.previewUrl,

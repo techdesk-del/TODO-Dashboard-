@@ -11,11 +11,21 @@ import { MemberModel } from '@/models/Member';
 import { AuditLogModel } from '@/models/AuditLog';
 import { hashPassword, signJwtToken } from '@/lib/auth';
 import { sendPasswordChangeConfirmationEmail } from '@/lib/email';
+import { checkRateLimit } from '@/lib/rateLimiter';
+import { sanitizeInput } from '@/lib/security';
 
 export async function POST(req: NextRequest) {
   try {
+    const rateLimitError = checkRateLimit(req, {
+      windowMs: 10 * 60 * 1000,
+      maxRequests: 10,
+      prefix: 'auth_invite_redeem',
+    });
+    if (rateLimitError) return rateLimitError;
+
     await connectDB();
-    const body = await req.json().catch(() => ({}));
+    const rawBody = await req.json().catch(() => ({}));
+    const body = sanitizeInput(rawBody);
     const rawCode = body.code || '';
     const cleanCode = String(rawCode).trim().toUpperCase();
     const newPassword = String(body.password || '').trim();

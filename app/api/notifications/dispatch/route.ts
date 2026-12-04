@@ -5,10 +5,15 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { dispatchNotificationFlow, DispatchNotificationEvent } from '@/lib/notificationDispatcher';
+import { requireAuth, sanitizeInput } from '@/lib/security';
 
 export async function POST(req: NextRequest) {
   try {
-    const body: DispatchNotificationEvent = await req.json();
+    const authCheck = requireAuth(req);
+    if ('errorResponse' in authCheck) return authCheck.errorResponse;
+
+    const rawBody = await req.json().catch(() => ({}));
+    const body: DispatchNotificationEvent = sanitizeInput(rawBody);
 
     if (!body.eventType || !body.recipients || !Array.isArray(body.recipients)) {
       return NextResponse.json(

@@ -111,8 +111,11 @@ jobs:
             exit 1
           fi
 
-          # Trigger roster/DB sync endpoint
-          curl -fsS "http://127.0.0.1:3000/api/admin/git-sync?key=urbangaon_git_sync_2026" >/dev/null || true
+          # Trigger roster/DB sync endpoint using server-side secret from .env
+          SYNC_SECRET=$(grep -E '^(GIT_SYNC_SECRET|JWT_SECRET)=' "$APP_DIR/.env" 2>/dev/null | head -n1 | cut -d= -f2- | tr -d '"' | tr -d "'" || true)
+          if [ -n "$SYNC_SECRET" ]; then
+            curl -fsS -H "x-sync-secret: $SYNC_SECRET" "http://127.0.0.1:3000/api/admin/git-sync" >/dev/null || true
+          fi
           rm -f "$ARCHIVE"
           echo "[Deploy] SUCCESS: Live BigRock VPS updated and verified!"
           REMOTE_EOF

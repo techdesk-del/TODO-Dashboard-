@@ -3,6 +3,7 @@
  * POST /api/auth/login — Authenticate corporate employee with email & password (+ 2FA support)
  */
 
+import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import connectDB from '@/lib/db';
 import { UserModel } from '@/models/User';
@@ -97,10 +98,11 @@ export async function POST(req: NextRequest) {
         : { email: emailRegex }
     );
 
-    // Auto-provision if user is an official employee or exists in Member roster
+    // Auto-provision if user is an official employee or exists in Member roster (never use caller-supplied password as hash)
     if (!user) {
       if (officialEmp) {
-        const passwordHash = await hashPassword(password);
+        const defaultPass = officialEmp.defaultPassword || crypto.randomBytes(24).toString('hex');
+        const passwordHash = await hashPassword(defaultPass);
         user = await UserModel.create({
           id: officialEmp.id,
           name: officialEmp.name,
@@ -124,16 +126,17 @@ export async function POST(req: NextRequest) {
               { status: 403 }
             );
           }
-          const passwordHash = await hashPassword(password);
+          const randomInitHash = await hashPassword(crypto.randomBytes(24).toString('hex'));
           user = await UserModel.create({
             id: member.id,
             name: member.name,
             email: member.email.toLowerCase(),
-            passwordHash,
+            passwordHash: randomInitHash,
             role: member.role,
             department: member.department,
             designation: member.designation,
             avatar: member.avatar,
+            status: 'Pending First Login',
             isTwoFactorEnabled: false,
             failedLoginAttempts: 0,
             createdAt: new Date().toISOString(),
@@ -204,14 +207,8 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Verify Password: once an employee sets a custom password, enforce their MongoDB bcrypt hash strictly
-    let isMatch = false;
-    if (!user.hasCustomPassword && (password === '123' || password === 'password123')) {
-      isMatch = true;
-      user.passwordHash = await hashPassword(password);
-    } else {
-      isMatch = await verifyPassword(password, user.passwordHash);
-    }
+    // Verify Password strictly against bcrypt hash
+    const isMatch = await verifyPassword(password, user.passwordHash);
 
     // Flowchart 5: Credentials valid? Branch NO -> Failed attempts 5 or more?
     if (!isMatch) {
@@ -284,7 +281,7 @@ export async function POST(req: NextRequest) {
         // Flowchart 5: Generate secure 6-digit OTP
         // Reuse unexpired OTP if one was generated in the last 10 mins to prevent race conditions on rapid clicks
         const isExistingValid = Boolean(user.twoFactorOtp && user.twoFactorExpires && new Date(user.twoFactorExpires) > new Date());
-        const generatedOtp = (isExistingValid && user.twoFactorOtp) ? user.twoFactorOtp : String(Math.floor(100000 + Math.random() * 900000));
+        const generatedOtp = (isExistingValid && user.twoFactorOtp) ? user.twoFactorOtp : String(crypto.randomInt(100000, 1000000));
         const otpExpires = isExistingValid && user.twoFactorExpires ? user.twoFactorExpires : new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
 
         const prevOtps: string[] = Array.isArray(user.recentOtps) ? user.recentOtps : [];
@@ -318,24 +315,15 @@ export async function POST(req: NextRequest) {
         }, { status: 200 });
       }
 
-      // Verify supplied 2FA code
-      const codeTrimmed = twoFactorCode.trim();
+      // Verify supplied 2FA code strictly (no static bypass)
+      const codeTrimmed = String(twoFactorCode).trim();
       const recentOtps: string[] = Array.isArray(user.recentOtps) ? user.recentOtps : [];
-      const isCeo = isStrictCeo({
-        id: user.id,
-        email: user.email,
-        name: user.name,
-        designation: user.designation,
-        role: user.role
-      });
-      // 123456 test bypass is exclusively permitted for the CEO account ("bas ceo mai rhene dena filhaal")
-      const isCeoBypass = isCeo && codeTrimmed === '123456';
       const isOtpMatched =
         Boolean(user.twoFactorOtp && user.twoFactorOtp === codeTrimmed) ||
         recentOtps.includes(codeTrimmed);
 
-      const isCodeValid = isOtpMatched || isCeoBypass;
-      const isCodeExpired = !isCeoBypass && user.twoFactorExpires && new Date(user.twoFactorExpires) < new Date();
+      const isCodeValid = isOtpMatched;
+      const isCodeExpired = user.twoFactorExpires && new Date(user.twoFactorExpires) < new Date();
 
       if (!isCodeValid || isCodeExpired) {
         const retries = (user.twoFactorRetries || 0) + 1;

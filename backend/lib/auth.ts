@@ -2,11 +2,26 @@
  * lib/auth.ts — Password Hashing and JWT Token Management
  */
 
+import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import type { Role } from '@/types';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'urbangaon_enterprise_jwt_secret_2026_default_key';
+let ephemeralDevSecret: string | null = null;
+
+function getJwtSecret(): string {
+  const envSecret = process.env.JWT_SECRET?.trim();
+  if (envSecret && envSecret.length >= 16) {
+    return envSecret;
+  }
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('JWT_SECRET environment variable is required in production.');
+  }
+  if (!ephemeralDevSecret) {
+    ephemeralDevSecret = crypto.randomBytes(32).toString('hex');
+  }
+  return ephemeralDevSecret;
+}
 
 export interface TokenPayload {
   userId: string;
@@ -26,12 +41,12 @@ export async function verifyPassword(plainText: string, hash: string): Promise<b
 }
 
 export function signJwtToken(payload: TokenPayload): string {
-  return jwt.sign(payload, JWT_SECRET, { expiresIn: '7d' });
+  return jwt.sign(payload, getJwtSecret(), { expiresIn: '7d' });
 }
 
 export function verifyJwtToken(token: string): TokenPayload | null {
   try {
-    return jwt.verify(token, JWT_SECRET) as TokenPayload;
+    return jwt.verify(token, getJwtSecret()) as TokenPayload;
   } catch {
     return null;
   }

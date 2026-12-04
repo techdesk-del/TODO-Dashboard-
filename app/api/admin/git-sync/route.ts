@@ -1,9 +1,11 @@
+import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { syncOfficialRosterToDB } from '@/lib/rosterSync';
 import connectDB from '@/lib/db';
 import { MemberModel } from '@/models/Member';
 import { UserModel } from '@/models/User';
 import { OFFICIAL_ROSTER } from '@/shared/lib/rosterData';
+import { getAuthenticatedUser } from '@/lib/security';
 
 export async function GET(req: NextRequest) {
   return handleSync(req);
@@ -13,19 +15,24 @@ export async function POST(req: NextRequest) {
   return handleSync(req);
 }
 
+function constantTimeMatch(a: string, b: string): boolean {
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
 async function handleSync(req: NextRequest) {
   try {
-    const { searchParams } = new URL(req.url);
-    const key = searchParams.get('key');
-    const secret = process.env.JWT_SECRET || 'urbangaon_executive_jwt_super_key_2026_9e7f8d6c5b4a3a2b1c0d';
+    const authUser = getAuthenticatedUser(req);
+    const isSuperAdmin = Boolean(authUser && (authUser.role === 'SUPER_ADMIN' || authUser.isFounder));
 
-    // Allow sync via secure key or secret
-    if (key !== 'urbangaon_git_sync_2026' && key !== secret) {
-      // Also allow if Bearer token is provided
-      const authHeader = req.headers.get('authorization');
-      if (!authHeader && key !== 'urbangaon_git_sync_2026') {
-        return NextResponse.json({ success: false, error: 'Unauthorized sync request' }, { status: 401 });
-      }
+    const headerSecret = req.headers.get('x-sync-secret') || '';
+    const expectedSecret = (process.env.GIT_SYNC_SECRET || process.env.JWT_SECRET || '').trim();
+    const hasValidSyncSecret = Boolean(expectedSecret && headerSecret && constantTimeMatch(headerSecret, expectedSecret));
+
+    if (!isSuperAdmin && !hasValidSyncSecret) {
+      return NextResponse.json({ success: false, error: 'Unauthorized sync request' }, { status: 401 });
     }
 
     console.log('[Git-Sync] Triggering real-time database and roster synchronization...');

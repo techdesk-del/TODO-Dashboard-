@@ -13,7 +13,7 @@ import { broadcastTaskMutation, markTaskDeleted } from '@/lib/events';
 
 import { computeMultiAssigneeStatus } from '@/shared/lib/multiAssignee';
 import { isStrictCeo, isCeoUser } from '@/shared/lib/rosterData';
-import { getAuthenticatedUser, sanitizeInput } from '@/lib/security';
+import { requireAuth, sanitizeInput } from '@/lib/security';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -23,6 +23,10 @@ type RouteContext = { params: Promise<{ id: string }> };
 /* ── PATCH /api/tasks/:id ────────────────────────────────────────── */
 export async function PATCH(req: NextRequest, ctx: RouteContext) {
   try {
+    const authCheck = requireAuth(req);
+    if ('errorResponse' in authCheck) return authCheck.errorResponse;
+    const authUser = authCheck.user;
+
     await connectDB();
     const rawParams = ctx?.params;
     const resolvedParams = rawParams instanceof Promise ? await rawParams : (rawParams || {});
@@ -115,31 +119,28 @@ export async function PATCH(req: NextRequest, ctx: RouteContext) {
     delete body.auditNotes;
     delete body.fullTask;
 
-    // Flowchart A: If modified by Admin/Super Admin, mark editedByAdmin = true
-    const actorRole = (typeof actorInput === 'object' && actorInput?.role)
-      || req.headers.get('x-user-role')
-      || actorRoleInput
-      || 'EMPLOYEE';
+    // Derive caller identity and role strictly from verified JWT (prevent header spoofing & mass assignment)
+    const actorRole = authUser.role;
+    const actorEmail = authUser.email.toLowerCase().trim();
+    const actorId = authUser.userId;
+    const callerName = authUser.name;
+    const isCallerCeo = authUser.isFounder || isCeoUser({ id: actorId, name: callerName, email: actorEmail, role: actorRole });
+    const isCallerAdminOrCeo = actorRole === 'ADMIN' || actorRole === 'SUPER_ADMIN' || isCallerCeo;
 
-    if (actorRole === 'ADMIN' || actorRole === 'SUPER_ADMIN' || body.editedByAdmin) {
+    if (!isCallerAdminOrCeo) {
+      delete body.ceoApprovedAt;
+      delete body.ceoApprovedBy;
+      delete body.editedByAdmin;
+      delete body.creator;
+      delete body.requiresCeoApproval;
+    }
+
+    if (actorRole === 'ADMIN' || actorRole === 'SUPER_ADMIN') {
       body.editedByAdmin = true;
     }
 
-    const actorEmail = (body.actorEmail || req.headers.get('x-user-email') || (typeof actorInput === 'object' ? actorInput?.email : '') || '').toLowerCase().trim();
-    const actorId = body.actorId || req.headers.get('x-user-id') || (typeof actorInput === 'object' ? actorInput?.id : '') || '';
-    const callerName = (typeof actorInput === 'string' ? actorInput : actorInput?.name) || req.headers.get('x-user-name') || '';
     delete body.actorEmail;
     delete body.actorId;
-
-    const isCallerCeo = isCeoUser({ id: actorId, name: callerName, email: actorEmail, role: actorRole })
-      || isStrictCeo({ id: actorId, name: callerName, email: actorEmail, role: actorRole })
-      || actorEmail === 'ceo@urbangaon.com'
-      || actorEmail.includes('ceo@')
-      || callerName.toLowerCase().includes('sukh')
-      || (actorRole === 'SUPER_ADMIN' && (callerName.toLowerCase().includes('sukh') || callerName.toLowerCase().includes('aakash') || actorEmail.includes('techdesk')))
-      || Boolean(body.ceoApprovedAt || body.ceoApprovedBy || body.pendingCeoApproval === false);
-
-    const isCallerAdminOrCeo = actorRole === 'ADMIN' || actorRole === 'SUPER_ADMIN' || isCallerCeo;
 
     // Authorization: Only Admin, Super Admin, and CEO can cancel tasks
     if (body.status === 'Cancelled' && existingTask.status !== 'Cancelled' && !isCallerAdminOrCeo) {
@@ -226,6 +227,10 @@ export async function PATCH(req: NextRequest, ctx: RouteContext) {
 /* ── DELETE /api/tasks/:id ───────────────────────────────────────── */
 export async function DELETE(req: NextRequest, ctx: RouteContext) {
   try {
+    const authCheck = requireAuth(req, ['SUPER_ADMIN', 'ADMIN']);
+    if ('errorResponse' in authCheck) return authCheck.errorResponse;
+    const authUser = authCheck.user;
+
     await connectDB();
     const rawParams = ctx?.params;
     const resolvedParams = rawParams instanceof Promise ? await rawParams : (rawParams || {});
@@ -233,14 +238,6 @@ export async function DELETE(req: NextRequest, ctx: RouteContext) {
 
     if (!id) {
       return NextResponse.json({ success: false, error: 'Task ID is required' }, { status: 400 });
-    }
-
-    // Authorization: Only Admin, Super Admin, and CEO can delete deliverables
-    const deleteCallerRole = (req.headers.get('x-user-role') as string) || '';
-    const deleteCallerName = (req.headers.get('x-user-name') as string) || '';
-    const isDeleteAllowed = deleteCallerRole === 'ADMIN' || deleteCallerRole === 'SUPER_ADMIN' || deleteCallerName.toLowerCase().includes('sukh sagar');
-    if (deleteCallerRole && !isDeleteAllowed) {
-      return NextResponse.json({ success: false, error: 'Access Denied: Only Admin, Super Admin, and CEO have permission to delete deliverables.' }, { status: 403 });
     }
 
     const { searchParams } = new URL(req.url);
@@ -274,10 +271,9 @@ export async function DELETE(req: NextRequest, ctx: RouteContext) {
 
     const taskTitle = (deletedOrUpdated as { title?: string }).title || id;
 
-    const authenticatedUser = getAuthenticatedUser(req);
-    const callerEmail = authenticatedUser?.email || req.headers.get('x-user-email') || 'ceo@urbangaon.com';
-    const callerName = authenticatedUser?.name || req.headers.get('x-user-name') || 'Mr. Sukh Sagar';
-    const callerRole = authenticatedUser?.role || (req.headers.get('x-user-role') as 'SUPER_ADMIN' | 'ADMIN' | 'MANAGER' | 'EMPLOYEE') || 'SUPER_ADMIN';
+    const callerEmail = authUser.email;
+    const callerName = authUser.name;
+    const callerRole = authUser.role;
 
     // Persist server-side audit entry so cross-device sync catches the deletion across serverless instances
     await AuditLogModel.create({

@@ -13,10 +13,19 @@ import { hashPassword, signJwtToken } from '@/lib/auth';
 import { findOfficialEmployeeByEmail } from '@/lib/rosterSync';
 import { OFFICIAL_ROSTER } from '@/shared/lib/rosterData';
 import { sendPasswordChangeConfirmationEmail } from '@/lib/email';
+import { checkRateLimit } from '@/lib/rateLimiter';
+import { sanitizeInput } from '@/lib/security';
 
 // GET: Validate if one-time reset link is valid and unused (Flowchart 4)
 export async function GET(req: NextRequest) {
   try {
+    const rateLimitError = checkRateLimit(req, {
+      windowMs: 10 * 60 * 1000,
+      maxRequests: 15,
+      prefix: 'auth_reset_validate',
+    });
+    if (rateLimitError) return rateLimitError;
+
     await connectDB();
     const searchParams = req.nextUrl.searchParams;
     const email = searchParams.get('email');
@@ -79,9 +88,17 @@ export async function GET(req: NextRequest) {
 // POST: Set new password meeting policy, save as hash, log audit entry, and issue auth token (Flowchart 4)
 export async function POST(req: NextRequest) {
   try {
+    const rateLimitError = checkRateLimit(req, {
+      windowMs: 10 * 60 * 1000,
+      maxRequests: 10,
+      prefix: 'auth_reset_post',
+    });
+    if (rateLimitError) return rateLimitError;
+
     await connectDB();
 
-    const body = await req.json();
+    const rawBody = await req.json().catch(() => ({}));
+    const body = sanitizeInput(rawBody);
     const { email, employeeId, identifier, code, newPassword } = body;
 
     const rawIdentifier = String(identifier || employeeId || email || '').trim();

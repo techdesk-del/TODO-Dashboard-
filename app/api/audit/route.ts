@@ -9,7 +9,7 @@ import connectDB from '@/lib/db';
 import { AuditLogModel } from '@/models/AuditLog';
 import { INITIAL_AUDIT_LOGS } from '@/shared/lib/mockData';
 import { canViewAuditTrail } from '@/shared/lib/rosterData';
-import { getAuthenticatedUser, sanitizeInput } from '@/lib/security';
+import { getAuthenticatedUser, requireAuth, sanitizeInput } from '@/lib/security';
 import { broadcastAuditLog } from '@/lib/events';
 
 async function seedAuditIfEmpty() {
@@ -68,12 +68,17 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    const authCheck = requireAuth(req);
+    if ('errorResponse' in authCheck) return authCheck.errorResponse;
+    const authUser = authCheck.user;
+
     await connectDB();
 
-    const body = await req.json();
-    if (!body.action || !body.actor) {
+    const rawBody = await req.json().catch(() => ({}));
+    const body = sanitizeInput(rawBody);
+    if (!body.action) {
       return NextResponse.json(
-        { success: false, error: 'Missing required audit fields: action and actor' },
+        { success: false, error: 'Missing required audit field: action' },
         { status: 400 }
       );
     }
@@ -83,8 +88,8 @@ export async function POST(req: NextRequest) {
       timestamp: body.timestamp || new Date().toISOString(),
       taskId: body.taskId,
       taskTitle: body.taskTitle,
-      actor: body.actor,
-      actorRole: body.actorRole || 'TEAM_MEMBER',
+      actor: authUser.name,
+      actorRole: authUser.role,
       action: body.action,
       fieldChanged: body.fieldChanged,
       oldValue: body.oldValue,

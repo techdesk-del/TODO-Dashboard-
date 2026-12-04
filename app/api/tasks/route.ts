@@ -17,7 +17,7 @@ import { broadcastTaskMutation, isTaskDeleted, unmarkTaskDeleted, globalDeletedT
 import { sendTaskAssignmentEmail } from '@/lib/email';
 import { isStrictCeo, isCeoUser } from '@/shared/lib/rosterData';
 import { computeMultiAssigneeStatus } from '@/shared/lib/multiAssignee';
-import { getAuthenticatedUser, sanitizeInput } from '@/lib/security';
+import { requireAuth, sanitizeInput } from '@/lib/security';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -139,10 +139,13 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const t0 = Date.now();
   try {
+    const authCheck = requireAuth(req);
+    if ('errorResponse' in authCheck) return authCheck.errorResponse;
+    const authUser = authCheck.user;
+
     await connectDB();
     await seedIfEmpty();
 
-    const authUser = getAuthenticatedUser(req);
     const rawBody = await req.json().catch(() => ({}));
     const body = sanitizeInput(rawBody);
 
@@ -370,9 +373,14 @@ export async function POST(req: NextRequest) {
 /* ── PATCH /api/tasks (Update deliverable by ?id=... or body.id) ──── */
 export async function PATCH(req: NextRequest) {
     try {
+      const authCheck = requireAuth(req);
+      if ('errorResponse' in authCheck) return authCheck.errorResponse;
+      const authUser = authCheck.user;
+
       await connectDB();
       const { searchParams } = new URL(req.url);
-      const body = await req.json().catch(() => ({}));
+      const rawBody = await req.json().catch(() => ({}));
+      const body = sanitizeInput(rawBody);
       const id = (searchParams.get('id') || body.id || body.taskId || '').trim();
 
       if (!id) {
@@ -450,31 +458,28 @@ export async function PATCH(req: NextRequest) {
       delete body.actorRole;
       delete body.fullTask;
 
-      const actorRole = (typeof actorInput === 'object' && actorInput?.role)
-        || req.headers.get('x-user-role')
-        || actorRoleInput
-        || 'EMPLOYEE';
+      // Derive caller identity strictly from verified JWT (prevent header spoofing & mass assignment)
+      const actorRole = authUser.role;
+      const actorEmail = authUser.email.toLowerCase().trim();
+      const actorId = authUser.userId;
+      const callerName = authUser.name;
+      const isCallerCeo = authUser.isFounder || isCeoUser({ id: actorId, name: callerName, email: actorEmail, role: actorRole });
+      const isCallerAdminOrCeo = actorRole === 'ADMIN' || actorRole === 'SUPER_ADMIN' || isCallerCeo;
 
-      if (actorRole === 'ADMIN' || actorRole === 'SUPER_ADMIN' || body.editedByAdmin) {
+      if (!isCallerAdminOrCeo) {
+        delete body.ceoApprovedAt;
+        delete body.ceoApprovedBy;
+        delete body.editedByAdmin;
+        delete body.creator;
+        delete body.requiresCeoApproval;
+      }
+
+      if (actorRole === 'ADMIN' || actorRole === 'SUPER_ADMIN') {
         body.editedByAdmin = true;
       }
 
-      // Extract caller info from body or headers
-      const actorEmail = (body.actorEmail || req.headers.get('x-user-email') || (typeof actorInput === 'object' ? actorInput?.email : '') || '').toLowerCase().trim();
-      const actorId = body.actorId || req.headers.get('x-user-id') || (typeof actorInput === 'object' ? actorInput?.id : '') || '';
-      const callerName = (typeof actorInput === 'string' ? actorInput : actorInput?.name) || req.headers.get('x-user-name') || '';
       delete body.actorEmail;
       delete body.actorId;
-
-      const isCallerCeo = isCeoUser({ id: actorId, name: callerName, email: actorEmail, role: actorRole })
-        || isStrictCeo({ id: actorId, name: callerName, email: actorEmail, role: actorRole })
-        || actorEmail === 'ceo@urbangaon.com'
-        || actorEmail.includes('ceo@')
-        || callerName.toLowerCase().includes('sukh')
-        || (actorRole === 'SUPER_ADMIN' && (callerName.toLowerCase().includes('sukh') || callerName.toLowerCase().includes('aakash') || actorEmail.includes('techdesk')))
-        || Boolean(body.ceoApprovedAt || body.ceoApprovedBy || body.pendingCeoApproval === false);
-
-      const isCallerAdminOrCeo = actorRole === 'ADMIN' || actorRole === 'SUPER_ADMIN' || isCallerCeo;
 
       // Authorization: Only Admin, Super Admin, and CEO can cancel tasks
       if (body.status === 'Cancelled' && existingTask.status !== 'Cancelled' && !isCallerAdminOrCeo) {
@@ -532,11 +537,15 @@ export async function PATCH(req: NextRequest) {
   /* ── DELETE /api/tasks ───────────────────────────────────────────── */
   export async function DELETE(req: NextRequest) {
     try {
+      const authCheck = requireAuth(req, ['SUPER_ADMIN', 'ADMIN']);
+      if ('errorResponse' in authCheck) return authCheck.errorResponse;
+      const authUser = authCheck.user;
+
       await connectDB();
       const { searchParams } = new URL(req.url);
       const singleId = searchParams.get('id') || searchParams.get('taskId');
-      const callerName = req.headers.get('x-user-name') || 'Mr. Sukh Sagar Singh Bhati';
-      const callerRole = (req.headers.get('x-user-role') as 'SUPER_ADMIN' | 'ADMIN' | 'MANAGER' | 'EMPLOYEE') || 'SUPER_ADMIN';
+      const callerName = authUser.name;
+      const callerRole = authUser.role;
 
       if (singleId) {
         const deleted = await TaskModel.findOneAndDelete({ id: singleId }).lean();
