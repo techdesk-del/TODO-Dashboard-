@@ -152,20 +152,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // Flowchart 4: Guard against On Leave status (block login until return date)
-    if (user.status === 'ON_LEAVE' || (user as any).leaveEndDate) {
-      const todayStr = new Date().toISOString().split('T')[0];
-      const leaveEnd = (user as any).leaveEndDate;
-      if (!leaveEnd || todayStr <= leaveEnd) {
-        return NextResponse.json(
-          {
-            success: false,
-            error: `Access Suspended: Employee is on authorized leave${leaveEnd ? ` until ${leaveEnd}` : ''}. Login access is blocked until return date.`,
-          },
-          { status: 200 }
-        );
-      }
-    }
+    // Allow ON_LEAVE employees to sign in so they can click "Back to Work" in the navbar to resume notifications & emails
 
     // Guard against deactivated accounts (Flowchart 4 Resignation / Termination)
     if (user.isDeactivated || user.status === 'DEACTIVATED') {

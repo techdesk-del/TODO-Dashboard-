@@ -111,9 +111,9 @@ export async function runMorningDigest(options: DigestOptions = {}): Promise<Dig
     status: { $nin: ['Done', 'Cancelled'] }
   }).lean().exec()) as unknown as Task[];
 
-  // Fetch active team members from MongoDB Atlas
+  // Fetch active team members from MongoDB Atlas (exclude DEACTIVATED and ON_LEAVE staff)
   let allMembers = await MemberModel.find({
-    status: { $nin: ['DEACTIVATED'] }
+    status: { $nin: ['DEACTIVATED', 'ON_LEAVE'] }
   }).lean().exec();
 
   // Fallback to OFFICIAL_ROSTER if Member collection is empty

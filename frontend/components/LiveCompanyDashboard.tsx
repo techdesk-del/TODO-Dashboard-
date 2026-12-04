@@ -215,8 +215,17 @@ export const LiveCompanyDashboard: React.FC = () => {
     <div className="company-dashboard-container">
       
       {/* Top Hero / Banner */}
-      <div className="company-hero-banner">
-        {/* Decorative background glow */}
+      <div
+        className="company-hero-banner"
+        style={{
+          background: 'linear-gradient(135deg, #ffffff 0%, #f8fafc 100%)',
+          border: '1px solid #e2e8f0',
+          boxShadow: '0 4px 16px rgba(15, 23, 42, 0.05)',
+          color: '#0f172a',
+          padding: '1rem 1.25rem',
+        }}
+      >
+        {/* Subtle decorative accent glow */}
         <div style={{
           position: 'absolute',
           top: '-40px',
@@ -224,29 +233,48 @@ export const LiveCompanyDashboard: React.FC = () => {
           width: '220px',
           height: '220px',
           borderRadius: '50%',
-          background: 'radial-gradient(circle, rgba(37,99,235,0.25) 0%, rgba(37,99,235,0) 70%)',
+          background: 'radial-gradient(circle, rgba(37,99,235,0.08) 0%, rgba(37,99,235,0) 70%)',
           pointerEvents: 'none'
         }} />
 
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '1rem', position: 'relative', zIndex: 1 }}>
-          <div>
-            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: 'rgba(37, 99, 235, 0.2)', border: '1px solid rgba(59, 130, 246, 0.3)', padding: '4px 10px', borderRadius: '20px', marginBottom: '0.6rem' }}>
-              <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#10b981', display: 'inline-block', boxShadow: '0 0 8px #10b981' }} />
-              <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#93c5fd', letterSpacing: '0.04em', textTransform: 'uppercase' }}>
-                Real-Time Live Company Dashboard
+        <div style={{
+          display: 'grid',
+          gridTemplateColumns: isMobileScreen ? '1fr' : '1fr auto 1fr',
+          alignItems: 'center',
+          justifyItems: 'center',
+          gap: '0.75rem',
+          position: 'relative',
+          zIndex: 1,
+        }}>
+          {/* Left: Live Company Tasks pill above TOTAL TASKS */}
+          <div style={{ justifySelf: isMobileScreen ? 'center' : 'start' }}>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: '#f0fdf4', border: '1px solid #bbf7d0', padding: '5px 12px', borderRadius: '999px' }}>
+              <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: '#10b981', display: 'inline-block' }} />
+              <span style={{ fontSize: '0.78rem', fontWeight: 800, color: '#047857', letterSpacing: '0.01em' }}>
+                Live Company Tasks
               </span>
             </div>
-            <h1 style={{ fontSize: 'clamp(1.25rem, 3vw, 1.75rem)', fontWeight: 800, margin: '0 0 0.35rem 0', letterSpacing: '-0.02em', color: '#f8fafc' }}>
-              UrbanGaon Deliverables Command Center
-            </h1>
-            <p style={{ fontSize: '0.84rem', color: '#94a3b8', margin: 0, maxWidth: '680px', lineHeight: 1.5 }}>
-              Transparent, real-time tracking of all active deliverables, employee commitments, departments, and milestones across the entire organization.
-            </p>
           </div>
 
-          {/* Action: Sign In Button */}
+          {/* Center: UrbanGaon Logo */}
+          <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
+            <img
+              src="/urbangaon-logo.png"
+              alt="UrbanGaon - a perfect balance"
+              style={{
+                height: 'clamp(36px, 4.5vw, 46px)',
+                width: 'auto',
+                maxWidth: '230px',
+                objectFit: 'contain',
+                display: 'block',
+                mixBlendMode: 'multiply',
+              }}
+            />
+          </div>
+
+          {/* Right: Workspace / Sign In Button */}
           {isGuest ? (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', justifySelf: isMobileScreen ? 'center' : 'end' }}>
               <button
                 type="button"
                 onClick={handleOpenLogin}
@@ -256,42 +284,43 @@ export const LiveCompanyDashboard: React.FC = () => {
                   color: '#ffffff',
                   border: 'none',
                   borderRadius: '10px',
-                  padding: '10px 18px',
-                  fontSize: '0.84rem',
+                  padding: '9px 16px',
+                  fontSize: '0.82rem',
                   fontWeight: 700,
                   cursor: 'pointer',
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: '8px',
-                  boxShadow: '0 4px 12px rgba(37, 99, 235, 0.35)',
+                  boxShadow: '0 4px 12px rgba(37, 99, 235, 0.25)',
                   transition: 'all 0.15s ease'
                 }}
               >
-                <LogIn size={16} />
+                <LogIn size={15} />
                 <span>Sign In to Access Private Workspace</span>
               </button>
             </div>
           ) : (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', justifySelf: isMobileScreen ? 'center' : 'end' }}>
               <button
                 type="button"
                 onClick={() => setActiveView('workspace')}
                 style={{
-                  background: 'rgba(255, 255, 255, 0.12)',
-                  color: '#ffffff',
-                  border: '1px solid rgba(255, 255, 255, 0.25)',
+                  background: '#eff6ff',
+                  color: '#1d4ed8',
+                  border: '1px solid #bfdbfe',
                   borderRadius: '10px',
-                  padding: '10px 18px',
-                  fontSize: '0.84rem',
+                  padding: '8px 14px',
+                  fontSize: '0.8rem',
                   fontWeight: 700,
                   cursor: 'pointer',
                   display: 'inline-flex',
                   alignItems: 'center',
-                  gap: '8px',
-                  transition: 'all 0.15s ease'
+                  gap: '6px',
+                  transition: 'all 0.15s ease',
+                  whiteSpace: 'nowrap',
                 }}
               >
-                <ArrowRight size={16} />
+                <ArrowRight size={15} />
                 <span>Switch to My Personal Workspace</span>
               </button>
             </div>
@@ -299,22 +328,22 @@ export const LiveCompanyDashboard: React.FC = () => {
         </div>
 
         {/* 4 Summary Stat Cards */}
-        <div className="company-stats-grid">
-          <div style={{ background: 'rgba(255, 255, 255, 0.05)', padding: '10px 14px', borderRadius: '10px', border: '1px solid rgba(255,255,255,0.08)' }}>
-            <div style={{ fontSize: '0.7rem', color: '#94a3b8', fontWeight: 600, textTransform: 'uppercase' }}>Total Tasks</div>
-            <div style={{ fontSize: '1.4rem', fontWeight: 800, color: '#f8fafc', marginTop: '2px' }}>{metrics.total}</div>
+        <div className="company-stats-grid" style={{ borderTop: '1px solid #e2e8f0', marginTop: '0.65rem', paddingTop: '0.65rem' }}>
+          <div style={{ background: '#f8fafc', padding: '12px 16px', borderRadius: '10px', border: '1px solid #e2e8f0' }}>
+            <div style={{ fontSize: '0.7rem', color: '#64748b', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.03em' }}>Total Tasks</div>
+            <div style={{ fontSize: '1.45rem', fontWeight: 800, color: '#0f172a', marginTop: '2px' }}>{metrics.total}</div>
           </div>
-          <div style={{ background: 'rgba(255, 255, 255, 0.05)', padding: '10px 14px', borderRadius: '10px', border: '1px solid rgba(255,255,255,0.08)' }}>
-            <div style={{ fontSize: '0.7rem', color: '#93c5fd', fontWeight: 600, textTransform: 'uppercase' }}>In Progress</div>
-            <div style={{ fontSize: '1.4rem', fontWeight: 800, color: '#60a5fa', marginTop: '2px' }}>{metrics.inProgress}</div>
+          <div style={{ background: '#eff6ff', padding: '12px 16px', borderRadius: '10px', border: '1px solid #bfdbfe' }}>
+            <div style={{ fontSize: '0.7rem', color: '#1d4ed8', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.03em' }}>In Progress</div>
+            <div style={{ fontSize: '1.45rem', fontWeight: 800, color: '#2563eb', marginTop: '2px' }}>{metrics.inProgress}</div>
           </div>
-          <div style={{ background: 'rgba(255, 255, 255, 0.05)', padding: '10px 14px', borderRadius: '10px', border: '1px solid rgba(255,255,255,0.08)' }}>
-            <div style={{ fontSize: '0.7rem', color: '#86efac', fontWeight: 600, textTransform: 'uppercase' }}>Completed</div>
-            <div style={{ fontSize: '1.4rem', fontWeight: 800, color: '#4ade80', marginTop: '2px' }}>{metrics.completed}</div>
+          <div style={{ background: '#ecfdf5', padding: '12px 16px', borderRadius: '10px', border: '1px solid #a7f3d0' }}>
+            <div style={{ fontSize: '0.7rem', color: '#047857', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.03em' }}>Completed</div>
+            <div style={{ fontSize: '1.45rem', fontWeight: 800, color: '#059669', marginTop: '2px' }}>{metrics.completed}</div>
           </div>
-          <div style={{ background: 'rgba(255, 255, 255, 0.05)', padding: '10px 14px', borderRadius: '10px', border: '1px solid rgba(255,255,255,0.08)' }}>
-            <div style={{ fontSize: '0.7rem', color: '#fca5a5', fontWeight: 600, textTransform: 'uppercase' }}>Past Due / Overdue</div>
-            <div style={{ fontSize: '1.4rem', fontWeight: 800, color: '#f87171', marginTop: '2px' }}>{metrics.overdue}</div>
+          <div style={{ background: '#fef2f2', padding: '12px 16px', borderRadius: '10px', border: '1px solid #fecaca' }}>
+            <div style={{ fontSize: '0.7rem', color: '#b91c1c', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.03em' }}>Past Due / Overdue</div>
+            <div style={{ fontSize: '1.45rem', fontWeight: 800, color: '#dc2626', marginTop: '2px' }}>{metrics.overdue}</div>
           </div>
         </div>
       </div>

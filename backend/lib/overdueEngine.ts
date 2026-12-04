@@ -199,6 +199,11 @@ export async function runOverdueAndNoReasonEvaluation(options?: {
 
       const assigneeEmail = primaryAssignee?.email || assigneeMember?.email;
       const assigneeName = primaryAssignee?.name || assigneeMember?.name || 'Assignee';
+      const isAssigneeOnLeave = String(assigneeMember?.status || '').toUpperCase().trim() === 'ON_LEAVE';
+      if (isAssigneeOnLeave) {
+        // Pause overdue notifications & auto-escalation while employee is On Leave
+        continue;
+      }
 
       // Resolve reporting manager
       let reportingManagerName = assigneeMember?.manager || 'Reporting Manager';

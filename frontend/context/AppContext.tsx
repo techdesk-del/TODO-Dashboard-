@@ -1107,7 +1107,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // ── Audit logs sync strictly for CEO Sir & Aakash Das
 
-  
+
   useEffect(() => {
     if (canViewAuditTrail(currentUser)) {
       const emailParam = encodeURIComponent(currentUser.email || '');
@@ -1229,7 +1229,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       dueDate: newTaskData.dueDate || createdDate,
       time: newTaskData.time || '09:00 AM',
       priority: newTaskData.priority || 'NORMAL',
-      status: newTaskData.status || 'Not Started',
+      status: newTaskData.status || 'In Progress',
       progressPercent: 0,
       isJustAdded: true,
       department: resolvedDept,
@@ -1242,7 +1242,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         ? newTaskData.assignees.map(a => ({
           ...a,
           department: a.department ? getCanonicalDepartment(a.department) : resolvedDept,
-          status: a.status || 'Not Started',
+          status: a.status || 'In Progress',
         }))
         : [
           {
@@ -1252,7 +1252,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             department: resolvedDept,
             designation: currentUser.designation,
             avatar: currentUser.avatar,
-            status: 'Not Started',
+            status: 'In Progress',
           }
         ],
       creator: newTaskData.creator || {

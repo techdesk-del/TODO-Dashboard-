@@ -397,7 +397,7 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({ onClose }) => 
       department: currentUser.department || department,
       designation: currentUser.designation,
       avatar: currentUser.avatar || currentUser.name.slice(0, 2).toUpperCase(),
-      status: 'Not Started',
+      status: 'In Progress',
     };
 
     if (assigneeMode === 'Self') {
@@ -412,7 +412,7 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({ onClose }) => 
           department: m.department || department,
           designation: m.designation,
           avatar: m.avatar || m.name.slice(0, 2).toUpperCase(),
-          status: 'Not Started',
+          status: 'In Progress',
         }));
       list.push(...others);
     } else if (assigneeMode === 'Both') {
@@ -426,7 +426,7 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({ onClose }) => 
           department: m.department || department,
           designation: m.designation,
           avatar: m.avatar || m.name.slice(0, 2).toUpperCase(),
-          status: 'Not Started',
+          status: 'In Progress',
         }));
       list.push(...others);
     }
@@ -518,7 +518,7 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({ onClose }) => 
       dueDate: item.dueDate,
       time: dueTime,
       priority: item.priority,
-      status: 'Not Started', // Flowchart 6: Set initial status to Not Started
+      status: 'In Progress', // Flowchart 6: Set initial status to Not Started
       requiresCeoApproval: true,
       pendingCeoApproval: false,
       project: item.project,
@@ -577,8 +577,8 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({ onClose }) => 
 
       setBannerNotification({
         message: createdList.length > 1
-          ? `${createdList.length} deliverables created with status "Not Started" & dispatched to ${finalAssignees.length} assignee(s).`
-          : `Task "${title}" created with status "Not Started" & dispatched to ${finalAssignees.length} assignee(s).`,
+          ? `${createdList.length} deliverables created with status "In Progress" & dispatched to ${finalAssignees.length} assignee(s).`
+          : `Task "${title}" created with status "In Progress" & dispatched to ${finalAssignees.length} assignee(s).`,
         badge: createdList.length > 1 ? `${createdList.length} DELIVERABLES CREATED` : 'DELIVERABLE CREATED'
       });
 
@@ -651,7 +651,7 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({ onClose }) => 
                 borderRadius: '9999px',
                 border: '1px solid #c7d2fe'
               }}>
-                Initial: Not Started
+                Initial: In Progress
               </span>
             </div>
             <p style={{ margin: '3px 0 0', fontSize: '0.8rem', color: '#64748b' }}>
@@ -1774,38 +1774,6 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({ onClose }) => 
             fontFamily: 'inherit'
           }}
         />
-      </div>
-
-      {/* Flowchart 6 Step 11: Set Initial Status to Not Started */}
-      <div style={{
-        background: '#f8fafc',
-        border: '1px solid #e2e8f0',
-        borderRadius: '8px',
-        padding: '0.75rem 1rem',
-        marginBottom: '1.5rem',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: '1rem'
-      }}>
-        <div>
-          <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#1e293b' }}>
-            Initial Workflow Status: <span style={{ color: '#2563eb' }}>Not Started</span>
-          </div>
-          <div style={{ fontSize: '0.72rem', color: '#64748b' }}>
-            Per standard operating procedure, new tasks enter the ledger in &quot;Not Started&quot; status.
-          </div>
-        </div>
-        <span style={{
-          background: '#e0e7ff',
-          color: '#3730a3',
-          fontSize: '0.75rem',
-          fontWeight: 700,
-          padding: '4px 10px',
-          borderRadius: '9999px',
-        }}>
-          Not Started
-        </span>
       </div>
 
       {/* Flowchart 6 Step 12: Click Save -> Validation Check */}

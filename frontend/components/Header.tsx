@@ -14,6 +14,7 @@ import {
   LogOut,
   Trash2,
   CalendarDays,
+  CalendarOff,
   Zap,
   AlertTriangle,
   Clock,
@@ -55,7 +56,10 @@ export const Header: React.FC = () => {
     markNotificationRead,
     markAllNotificationsRead,
     updateProfileName,
-    updateProfile
+    updateProfile,
+    members,
+    refreshFromDB,
+    setBannerNotification
   } = useApp();
 
   const [isRoleMenuOpen, setIsRoleMenuOpen] = useState(false);
@@ -73,8 +77,100 @@ export const Header: React.FC = () => {
   const roleMenuRef = useRef<HTMLDivElement>(null);
   const opsMenuRef = useRef<HTMLDivElement>(null);
   const notificationMenuRef = useRef<HTMLDivElement>(null);
+  const leaveMenuRef = useRef<HTMLDivElement>(null);
   const { notificationPermission, requestPermission, overdueTasks, dueSoonTasks, pendingCount } = useTaskDeadlines();
   const isCeoMonitoring = isMounted && isStrictCeo(currentUser);
+
+  // Real-time Leave status synced from live members directory
+  const [isLeaveMenuOpen, setIsLeaveMenuOpen] = useState(false);
+  const [leaveStartDate, setLeaveStartDate] = useState<string>(getTodayStr());
+  const [leaveEndDate, setLeaveEndDate] = useState<string>(getTodayStr());
+  const [leaveReason, setLeaveReason] = useState<string>('');
+  const [isUpdatingLeave, setIsUpdatingLeave] = useState(false);
+
+  const currentMemberRecord = members.find(
+    (m) =>
+      m.id === currentUser.id ||
+      (m.email && currentUser.email && m.email.toLowerCase().trim() === currentUser.email.toLowerCase().trim())
+  );
+  const isOnLeave =
+    isMounted &&
+    String(currentMemberRecord?.status || (currentUser as any).status || 'ACTIVE').toUpperCase().trim() === 'ON_LEAVE';
+
+  const handleConfirmMarkLeave = async () => {
+    if (isUpdatingLeave) return;
+    const start = leaveStartDate || getTodayStr();
+    const end = leaveEndDate && leaveEndDate >= start ? leaveEndDate : start;
+    setIsUpdatingLeave(true);
+    try {
+      const res = await fetch('/api/members/leave', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          memberId: currentUser.id,
+          leaveStartDate: start,
+          leaveEndDate: end,
+          taskDueAction: 'AUTO_EXTEND',
+          notes: leaveReason.trim() || 'Marked On Leave from workspace navbar',
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json.success) {
+        setIsLeaveMenuOpen(false);
+        setLeaveReason('');
+        await refreshFromDB();
+        setBannerNotification({
+          message: `You are marked On Leave (${start} to ${end}). Emails & notifications are paused until you click "Back to Work".`,
+          badge: 'ON LEAVE • PAUSED',
+        });
+      } else {
+        setBannerNotification({
+          message: json.error || 'Could not update leave status. Please try again.',
+          badge: 'LEAVE ERROR',
+        });
+      }
+    } catch {
+      setBannerNotification({
+        message: 'Network error while marking leave. Please try again.',
+        badge: 'LEAVE ERROR',
+      });
+    } finally {
+      setIsUpdatingLeave(false);
+    }
+  };
+
+  const handleBackToWork = async () => {
+    if (isUpdatingLeave) return;
+    setIsUpdatingLeave(true);
+    try {
+      const res = await fetch('/api/members/leave', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ memberId: currentUser.id }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json.success) {
+        setIsLeaveMenuOpen(false);
+        await refreshFromDB();
+        setBannerNotification({
+          message: 'Welcome back! Your status is Active again and all emails & notifications have resumed.',
+          badge: 'BACK TO WORK',
+        });
+      } else {
+        setBannerNotification({
+          message: json.error || 'Could not resume work status. Please try again.',
+          badge: 'SYNC ERROR',
+        });
+      }
+    } catch {
+      setBannerNotification({
+        message: 'Network error while resuming work status.',
+        badge: 'SYNC ERROR',
+      });
+    } finally {
+      setIsUpdatingLeave(false);
+    }
+  };
 
   const handleOpenEditProfile = () => {
     setNameInput(currentUser.name || '');
@@ -356,6 +452,157 @@ export const Header: React.FC = () => {
                 <span className="header-action-label">Book reading</span>
               </a>
 
+              {/* Self-Service Employee Leave Toggle (Real-Time Pause / Resume Emails & Notifications) */}
+              {!isCeoMonitoring && (
+                <div ref={leaveMenuRef} style={{ position: 'relative' }}>
+                  {isOnLeave ? (
+                    <button
+                      type="button"
+                      onClick={handleBackToWork}
+                      disabled={isUpdatingLeave}
+                      className="header-action-btn"
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        padding: '6px 11px',
+                        borderRadius: '6px',
+                        fontSize: '0.76rem',
+                        fontWeight: 700,
+                        cursor: isUpdatingLeave ? 'wait' : 'pointer',
+                        whiteSpace: 'nowrap',
+                        color: '#ffffff',
+                        background: 'linear-gradient(135deg, #059669 0%, #047857 100%)',
+                        border: 'none',
+                        boxShadow: '0 2px 6px rgba(5, 150, 105, 0.3)',
+                        minHeight: '32px',
+                      }}
+                      title="You are currently On Leave (emails & notifications paused). Click when back to resume."
+                    >
+                      {isUpdatingLeave ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} strokeWidth={2.5} />}
+                      <span className="header-action-label">Back to Work</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLeaveStartDate(getTodayStr());
+                        setLeaveEndDate(getTodayStr());
+                        setIsLeaveMenuOpen(prev => !prev);
+                      }}
+                      className="header-action-btn"
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        padding: '6px 11px',
+                        borderRadius: '6px',
+                        fontSize: '0.76rem',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        whiteSpace: 'nowrap',
+                        color: '#b45309',
+                        background: '#fffbeb',
+                        border: '1px solid #fde68a',
+                        boxShadow: '0 1px 2px rgba(217, 119, 6, 0.1)',
+                        minHeight: '32px',
+                      }}
+                      title="Mark yourself On Leave (pauses emails & notifications in real time)"
+                    >
+                      <CalendarOff size={14} color="#d97706" />
+                      <span className="header-action-label">Mark Leave</span>
+                    </button>
+                  )}
+
+                  {isLeaveMenuOpen && !isOnLeave && (
+                    <div
+                      style={{
+                        position: 'absolute',
+                        top: 'calc(100% + 8px)',
+                        right: 0,
+                        width: '270px',
+                        maxWidth: 'calc(100vw - 24px)',
+                        background: '#ffffff',
+                        border: '1px solid #e2e8f0',
+                        borderRadius: '12px',
+                        boxShadow: '0 12px 28px -6px rgba(15, 23, 42, 0.18)',
+                        padding: '12px',
+                        zIndex: 120,
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
+                        <span style={{ fontSize: '0.8rem', fontWeight: 800, color: '#0f172a' }}>Mark On Leave</span>
+                        <button
+                          type="button"
+                          onClick={() => setIsLeaveMenuOpen(false)}
+                          style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: '#64748b', padding: '2px' }}
+                          aria-label="Close"
+                        >
+                          <XIcon size={14} />
+                        </button>
+                      </div>
+                      <p style={{ fontSize: '0.71rem', color: '#64748b', margin: '0 0 10px 0', lineHeight: 1.4 }}>
+                        All reminder emails &amp; notifications will pause in real time until you click <strong>Back to Work</strong>.
+                      </p>
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginBottom: '8px' }}>
+                        <div>
+                          <label style={{ display: 'block', fontSize: '0.68rem', fontWeight: 700, color: '#475569', marginBottom: '3px' }}>From</label>
+                          <input
+                            type="date"
+                            value={leaveStartDate}
+                            onChange={(e) => {
+                              setLeaveStartDate(e.target.value);
+                              if (leaveEndDate < e.target.value) setLeaveEndDate(e.target.value);
+                            }}
+                            style={{ width: '100%', padding: '5px 6px', fontSize: '0.74rem', borderRadius: '6px', border: '1px solid #cbd5e1' }}
+                          />
+                        </div>
+                        <div>
+                          <label style={{ display: 'block', fontSize: '0.68rem', fontWeight: 700, color: '#475569', marginBottom: '3px' }}>To</label>
+                          <input
+                            type="date"
+                            value={leaveEndDate}
+                            min={leaveStartDate}
+                            onChange={(e) => setLeaveEndDate(e.target.value)}
+                            style={{ width: '100%', padding: '5px 6px', fontSize: '0.74rem', borderRadius: '6px', border: '1px solid #cbd5e1' }}
+                          />
+                        </div>
+                      </div>
+                      <input
+                        type="text"
+                        placeholder="Optional note (e.g. Personal leave)"
+                        value={leaveReason}
+                        onChange={(e) => setLeaveReason(e.target.value)}
+                        style={{ width: '100%', padding: '6px 8px', fontSize: '0.74rem', borderRadius: '6px', border: '1px solid #cbd5e1', marginBottom: '10px', boxSizing: 'border-box' }}
+                      />
+                      <button
+                        type="button"
+                        onClick={handleConfirmMarkLeave}
+                        disabled={isUpdatingLeave}
+                        style={{
+                          width: '100%',
+                          padding: '7px 10px',
+                          borderRadius: '8px',
+                          border: 'none',
+                          background: '#d97706',
+                          color: '#ffffff',
+                          fontSize: '0.76rem',
+                          fontWeight: 800,
+                          cursor: isUpdatingLeave ? 'wait' : 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: '6px',
+                        }}
+                      >
+                        {isUpdatingLeave ? <Loader2 size={14} className="animate-spin" /> : <CalendarOff size={14} />}
+                        <span>{isUpdatingLeave ? 'Updating...' : 'Confirm On Leave'}</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
               {isCeoMonitoring && (
                 <div
                   className="header-action-btn"
@@ -471,20 +718,6 @@ export const Header: React.FC = () => {
                               Automated System Engines
                             </span>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                              <span style={{
-                                fontSize: '0.65rem',
-                                fontWeight: 700,
-                                color: '#16a34a',
-                                background: '#f0fdf4',
-                                padding: '2px 6px',
-                                borderRadius: '4px',
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: '4px'
-                              }}>
-                                <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#22c55e', display: 'inline-block' }} />
-                                Daemon Active
-                              </span>
                               <button
                                 type="button"
                                 onClick={() => setIsOpsMenuOpen(false)}

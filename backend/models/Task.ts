@@ -62,7 +62,7 @@ const TaskSchema = new Schema<Task>(
       type: String,
       required: true,
       enum: ['Not Started', 'Queued', 'In Progress', 'Review', 'Done', 'On Hold', 'Escalated', 'Cancelled', 'Partially Completed', 'Pending Notice'],
-      default: 'Not Started',
+      default: 'In Progress',
     },
     assignees:          { type: [AssigneeSchema], default: [] },
     creator:            { type: CreatorSchema, required: true },

@@ -41,7 +41,7 @@ function calculateInclusiveLeaveDays(startStr: string, endStr: string): number {
 
 export async function POST(req: NextRequest) {
   try {
-    const authCheck = requireAuth(req, ['SUPER_ADMIN', 'ADMIN']);
+    const authCheck = requireAuth(req);
     if ('errorResponse' in authCheck) return authCheck.errorResponse;
     const authUser = authCheck.user;
 
@@ -76,6 +76,15 @@ export async function POST(req: NextRequest) {
     });
     if (!member) {
       return NextResponse.json({ success: false, error: 'Employee not found.' }, { status: 404 });
+    }
+
+    const isAdminOrFounder = authUser.role === 'SUPER_ADMIN' || authUser.role === 'ADMIN' || authUser.isFounder;
+    const isSelf =
+      member.id === authUser.userId ||
+      member.employeeId === authUser.userId ||
+      (member.email || '').toLowerCase().trim() === authUser.email.toLowerCase().trim();
+    if (!isAdminOrFounder && !isSelf) {
+      return NextResponse.json({ success: false, error: 'Forbidden: You can only mark leave for your own account.' }, { status: 403 });
     }
 
     const previousStatus = member.status;
@@ -373,12 +382,18 @@ export async function POST(req: NextRequest) {
   }
 }
 
-// Node 7: On return date restore reminders and status
+// Node 7: On return date restore reminders and status (self-service or Admin/HR)
 export async function PATCH(req: NextRequest) {
   try {
+    const authCheck = requireAuth(req);
+    if ('errorResponse' in authCheck) return authCheck.errorResponse;
+    const authUser = authCheck.user;
+
     await connectDB();
-    const body = await req.json();
-    const { memberId, actorName = 'Admin HR' } = body;
+    const rawBody = await req.json().catch(() => ({}));
+    const body = sanitizeInput(rawBody);
+    const memberId = String(body.memberId || authUser.userId || authUser.email).trim();
+    const actorName = authUser.name;
 
     if (!memberId) {
       return NextResponse.json({ success: false, error: 'memberId is required.' }, { status: 400 });
@@ -388,11 +403,20 @@ export async function PATCH(req: NextRequest) {
       $or: [
         { id: memberId },
         { employeeId: memberId },
-        { email: String(memberId).toLowerCase().trim() },
+        { email: memberId.toLowerCase() },
       ],
     });
     if (!member) {
       return NextResponse.json({ success: false, error: 'Employee not found.' }, { status: 404 });
+    }
+
+    const isAdminOrFounder = authUser.role === 'SUPER_ADMIN' || authUser.role === 'ADMIN' || authUser.isFounder;
+    const isSelf =
+      member.id === authUser.userId ||
+      member.employeeId === authUser.userId ||
+      (member.email || '').toLowerCase().trim() === authUser.email.toLowerCase().trim();
+    if (!isAdminOrFounder && !isSelf) {
+      return NextResponse.json({ success: false, error: 'Forbidden: You can only resume work for your own account.' }, { status: 403 });
     }
 
     const previousStatus = member.status;

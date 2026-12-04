@@ -182,7 +182,7 @@ export function generateDigestHtml(opts: SendDigestOptions): string {
     <div class="content">
       <div class="greeting">
         ${greeting} <strong>${toName}</strong>,<br>
-        Here is your targeted commitment ledger for today. Synchronized with zero spam.
+        Here is your targeted commitment ledger for today.
       </div>
 
       <!-- Flowchart D: Overdue Deliverables with direct links & reason requests -->

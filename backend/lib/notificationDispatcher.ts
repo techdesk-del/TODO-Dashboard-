@@ -130,6 +130,12 @@ export async function dispatchNotificationFlow(
         continue; // Never send notifications to deactivated or purged accounts
       }
 
+      // Pause all emails & in-app notifications while employee is ON_LEAVE
+      const isLeaveMetaEvent = event.eventType === 'STAFF_LEAVE_ALERT' || event.eventType === 'STAFF_RETURN_FROM_LEAVE';
+      if (memberStatus === 'ON_LEAVE' && !isLeaveMetaEvent) {
+        continue;
+      }
+
       const activeLoginEmail = String(matchedMember.email || '').toLowerCase().trim();
       const activeLoginName = String(matchedMember.name || rawName || 'Team Member').trim();
       if (activeLoginEmail && activeLoginEmail.includes('@') && !purgedEmails.has(activeLoginEmail)) {
