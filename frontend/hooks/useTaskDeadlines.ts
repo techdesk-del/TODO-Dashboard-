@@ -184,36 +184,43 @@ export function useTaskDeadlines() {
     });
   }, [activeUserTasks, todayStr]);
 
+  const lastOverdueCountRef = useRef<number>(0);
+
   // Reset notification tracking when overdue tasks clear
   useEffect(() => {
     if (overdueTasks.length === 0) {
       initialOverdueNotifiedRef.current = false;
+      lastOverdueCountRef.current = 0;
     }
   }, [overdueTasks.length]);
 
   // Notification and deadline alert scanner
   useEffect(() => {
     const checkDeadlinesAndNotify = () => {
-      // 1. Initial / Periodic Overdue Alert
-      if (overdueTasks.length > 0 && !initialOverdueNotifiedRef.current) {
+      // 1. Real-Time Overdue Alert (syncs immediately whenever overdue count changes)
+      if (overdueTasks.length > 0 && (!initialOverdueNotifiedRef.current || lastOverdueCountRef.current !== overdueTasks.length)) {
+        const isNewOrIncreased = !initialOverdueNotifiedRef.current || overdueTasks.length > lastOverdueCountRef.current;
         initialOverdueNotifiedRef.current = true;
+        lastOverdueCountRef.current = overdueTasks.length;
 
-        // Play chime alert
-        try {
-          soundEngine.playUrgentDeadlineChime();
-        } catch { }
+        if (isNewOrIncreased) {
+          // Play chime alert
+          try {
+            soundEngine.playUrgentDeadlineChime();
+          } catch { }
 
-        // Desktop Web Notification
-        if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
-          new Notification(`UrbanGaon: ${overdueTasks.length} Pending Deliverable(s) Overdue`, {
-            body: `You have ${overdueTasks.length} pending task(s) awaiting completion or rescheduling.`,
-            icon: '/favicon.ico',
-          });
+          // Desktop Web Notification
+          if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+            new Notification(`UrbanGaon: ${overdueTasks.length} Pending Deliverable(s) Overdue`, {
+              body: `You have ${overdueTasks.length} pending task(s) awaiting completion or rescheduling.`,
+              icon: '/favicon.ico',
+            });
+          }
         }
 
-        // Top Banner Notification
+        // Top Banner Notification (real-time count, no example task title)
         setBannerNotification({
-          message: `Attention Required: ${overdueTasks.length} pending deliverable(s) are overdue (e.g. ${overdueTasks[0]?.title})`,
+          message: `Attention Required: ${overdueTasks.length} pending deliverable(s) are overdue`,
           badge: 'Action Required'
         });
       }
