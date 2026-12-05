@@ -613,13 +613,13 @@ export const Header: React.FC = () => {
                     justifyContent: 'center',
                     gap: '6px',
                     padding: '6px 10px',
-                    background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)',
-                    color: '#38bdf8',
-                    border: '1px solid #334155',
+                    background: '#eff6ff',
+                    color: '#1d4ed8',
+                    border: '1px solid #bfdbfe',
                     borderRadius: '6px',
                     fontSize: '0.76rem',
                     fontWeight: 700,
-                    boxShadow: '0 2px 4px rgba(0, 0, 0, 0.12)',
+                    boxShadow: '0 1px 2px rgba(37, 99, 235, 0.08)',
                     whiteSpace: 'nowrap',
                     minHeight: '32px',
                     minWidth: '32px',
@@ -627,7 +627,7 @@ export const Header: React.FC = () => {
                   }}
                   title="Executive Monitor Active — Real-time Deliverable Monitoring across all employees"
                 >
-                  <ShieldCheck size={15} color="#38bdf8" style={{ flexShrink: 0 }} />
+                  <ShieldCheck size={15} color="#2563eb" style={{ flexShrink: 0 }} />
                   <span className="header-action-label">Executive Monitor</span>
                 </div>
               )}
