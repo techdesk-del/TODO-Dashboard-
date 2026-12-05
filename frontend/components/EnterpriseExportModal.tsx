@@ -162,43 +162,11 @@ export const EnterpriseExportModal: React.FC<EnterpriseExportModalProps> = ({
               <h3 style={{ fontSize: '1.05rem', fontWeight: 800, color: '#0f172a', margin: 0 }}>
                 Enterprise Multi-Sheet Excel Export
               </h3>
-              <p style={{ fontSize: '0.72rem', color: '#64748b', margin: '2px 0 0 0' }}>
-                OWASP formula injection sanitized • 2-Sheet structure • Role-governed export
-              </p>
             </div>
           </div>
           <button className="calendar-nav-btn" onClick={onClose}>
             <X size={16} />
           </button>
-        </div>
-
-        {/* Step 1: Role Scoping Banner */}
-        <div style={{ 
-          background: currentUser.role === 'SUPER_ADMIN' ? '#faf5ff' : currentUser.role === 'ADMIN' ? '#eff6ff' : '#f8fafc',
-          border: `1px solid ${currentUser.role === 'SUPER_ADMIN' ? '#d8b4fe' : currentUser.role === 'ADMIN' ? '#bfdbfe' : '#e2e8f0'}`,
-          borderRadius: '8px',
-          padding: '0.65rem 0.85rem',
-          marginBottom: '1rem',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between'
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <ShieldCheck size={16} color={currentUser.role === 'SUPER_ADMIN' ? '#7e22ce' : currentUser.role === 'ADMIN' ? '#1d4ed8' : '#475569'} />
-            <div>
-              <span style={{ fontSize: '0.74rem', fontWeight: 800, color: '#0f172a' }}>
-                Security Tier: {currentUser.role}
-              </span>
-              <div style={{ fontSize: '0.7rem', color: '#64748b' }}>
-                {currentUser.role === 'SUPER_ADMIN' && 'Unrestricted company-wide export + Forensics Ledger'}
-                {currentUser.role === 'ADMIN' && 'Full company-wide deliverable export across all 7 departments'}
-                {currentUser.role !== 'ADMIN' && currentUser.role !== 'SUPER_ADMIN' && 'Restricted to your personal assigned & created deliverables'}
-              </div>
-            </div>
-          </div>
-          <span style={{ fontSize: '0.7rem', fontWeight: 700, padding: '2px 8px', borderRadius: '4px', background: '#ffffff', color: '#0f172a', border: '1px solid #cbd5e1' }}>
-            {scopedTasks.length} in scope
-          </span>
         </div>
 
         {/* Step 2: Export Type Selection (5 Flowchart E Pathways) */}
@@ -241,7 +209,8 @@ export const EnterpriseExportModal: React.FC<EnterpriseExportModalProps> = ({
         </div>
 
         {/* Step 3: Type Specific Input Controls */}
-        <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '0.75rem 0.9rem', marginBottom: '1rem' }}>
+        {exportType !== 'WHOLE_TASKS' && (
+          <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '0.75rem 0.9rem', marginBottom: '1rem' }}>
           {exportType === 'DAILY' && (
             <div className="form-field-group">
               <label className="form-field-label">Select Date (Daily Export):</label>
@@ -310,13 +279,8 @@ export const EnterpriseExportModal: React.FC<EnterpriseExportModalProps> = ({
               </select>
             </div>
           )}
-
-          {exportType === 'WHOLE_TASKS' && (
-            <div style={{ fontSize: '0.75rem', color: '#64748b' }}>
-              Exporting complete inventory of matching deliverables with no date restrictions.
-            </div>
-          )}
-        </div>
+          </div>
+        )}
 
         {/* Executive Audit Logs Option (CEO & Aakash Das Only) */}
         {canViewAuditTrail(currentUser) && (
