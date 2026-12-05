@@ -79,13 +79,15 @@ export async function syncOfficialRosterToDB(): Promise<void> {
         if (!existingMember.department && emp.department) missingFields.department = emp.department;
         if (!existingMember.status) missingFields.status = 'ACTIVE';
 
-        // Legacy cleanup only for mem-1 / ceo
+        // Legacy cleanup only for old Leadership & CEO Desk label — never overwrite custom designation or name
         if (emp.id === 'mem-1' || empEmailClean === 'ceo@urbangaon.com') {
-          if (existingMember.department === 'Leadership & CEO Desk' || existingMember.department === 'Leadership & CEO' || existingMember.department !== 'Founder') {
+          if (existingMember.department === 'Leadership & CEO Desk' || existingMember.department === 'Leadership & CEO') {
             missingFields.department = 'Founder';
+          }
+          if (!existingMember.designation) {
             missingFields.designation = 'Founder';
           }
-          if (existingMember.name !== 'Mr. Sukh Sagar') {
+          if (!existingMember.name) {
             missingFields.name = 'Mr. Sukh Sagar';
           }
         }

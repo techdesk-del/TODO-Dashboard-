@@ -446,31 +446,33 @@ export default function Home() {
                   alignItems: 'center',
                   gap: '0.5rem',
                   flexWrap: 'wrap',
+                  width: '100%',
                   maxWidth: '100%',
-                  overflowX: 'auto',
-                  WebkitOverflowScrolling: 'touch',
+                  boxSizing: 'border-box',
                   paddingBottom: '2px'
                 }}>
                   {/* Flowchart 6 View Partition Tabs & Scope Switcher */}
                   {isCeoMonitoring ? (
                     <div style={{
-                      display: 'inline-flex',
+                      display: 'flex',
                       alignItems: 'center',
                       gap: '6px',
                       background: '#f1f5f9',
-                      padding: '3px 8px',
+                      padding: '4px 8px',
                       borderRadius: '8px',
-                      flexShrink: 0,
+                      flexWrap: 'wrap',
+                      maxWidth: '100%',
+                      boxSizing: 'border-box',
                       border: '1px solid #e2e8f0'
                     }}>
-                      <span style={{ fontSize: '0.74rem', fontWeight: 800, color: '#1e293b' }}>
+                      <span style={{ fontSize: '0.74rem', fontWeight: 800, color: '#1e293b', whiteSpace: 'nowrap' }}>
                         Staff Filter:
                       </span>
                       <select
                         value={ceoEmployeeFilter}
                         onChange={(e) => setCeoEmployeeFilter(e.target.value)}
                         style={{
-                          padding: '3px 8px',
+                          padding: '4px 8px',
                           fontSize: '0.74rem',
                           fontWeight: 700,
                           borderRadius: '6px',
@@ -478,7 +480,10 @@ export default function Home() {
                           background: '#ffffff',
                           color: '#0f172a',
                           cursor: 'pointer',
-                          outline: 'none'
+                          outline: 'none',
+                          flex: '1 1 160px',
+                          minWidth: 0,
+                          maxWidth: '100%',
                         }}
                         title="Select an employee to isolate and monitor their corporate deliverables"
                       >

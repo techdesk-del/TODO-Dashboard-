@@ -23,7 +23,8 @@ import {
   Edit3,
   Loader2,
   User,
-  BookOpen
+  BookOpen,
+  ShieldCheck
 } from 'lucide-react';
 import { useTaskDeadlines } from '@/hooks/useTaskDeadlines';
 import { formatDateDisplay, formatDateShort, getTodayStr } from '@/shared/lib/dateUtils';
@@ -607,10 +608,11 @@ export const Header: React.FC = () => {
                 <div
                   className="header-action-btn"
                   style={{
-                    display: 'flex',
+                    display: 'inline-flex',
                     alignItems: 'center',
+                    justifyContent: 'center',
                     gap: '6px',
-                    padding: '6px 11px',
+                    padding: '6px 10px',
                     background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)',
                     color: '#38bdf8',
                     border: '1px solid #334155',
@@ -619,10 +621,13 @@ export const Header: React.FC = () => {
                     fontWeight: 700,
                     boxShadow: '0 2px 4px rgba(0, 0, 0, 0.12)',
                     whiteSpace: 'nowrap',
-                    minHeight: '32px'
+                    minHeight: '32px',
+                    minWidth: '32px',
+                    flexShrink: 0,
                   }}
-                  title="Executive Oversight Active — Real-time Deliverable Monitoring across all employees"
+                  title="Executive Monitor Active — Real-time Deliverable Monitoring across all employees"
                 >
+                  <ShieldCheck size={15} color="#38bdf8" style={{ flexShrink: 0 }} />
                   <span className="header-action-label">Executive Monitor</span>
                 </div>
               )}

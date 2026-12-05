@@ -282,9 +282,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           const filteredMembers = json.data
             .filter((m: TeamMember) => m && !pIdSet.has(m.id) && !pEmailSet.has(m.email?.toLowerCase().trim()))
             .map((m: TeamMember) => {
-              const isCeoEntry = isStrictCeo(m) || m.department === 'Leadership & CEO Desk' || m.department === 'Leadership & CEO';
-              const normalizedDept = isCeoEntry ? 'Founder' : m.department;
-              const normalizedDesig = isStrictCeo(m) ? 'Founder' : m.designation;
+              const isLegacyCeoDept = m.department === 'Leadership & CEO Desk' || m.department === 'Leadership & CEO';
+              const normalizedDept = isLegacyCeoDept ? 'Founder' : m.department;
+              const normalizedDesig = (m.designation && m.designation.trim()) ? m.designation : (isStrictCeo(m) ? 'Founder' : m.designation);
               if (!m.avatar || m.avatar.includes('.png') || m.avatar.includes('urbangaon-employee-emblem')) {
                 return { ...m, department: normalizedDept, designation: normalizedDesig, avatar: sanitizeInitials(m.name) };
               }

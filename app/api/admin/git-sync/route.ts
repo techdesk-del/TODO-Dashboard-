@@ -50,15 +50,15 @@ async function handleSync(req: NextRequest) {
       { $set: { email: 'techdesk@urbangaon.com' } }
     ).exec();
 
-    // Guarantee mem-1 is Founder Mr. Sukh Sagar
+    // Only backfill mem-1 defaults if missing — never overwrite custom saved name or designation
     await MemberModel.updateOne(
-      { id: 'mem-1' },
-      { $set: { name: 'Mr. Sukh Sagar', department: 'Founder', designation: 'Founder' } }
+      { id: 'mem-1', $or: [{ designation: { $exists: false } }, { designation: '' }] },
+      { $set: { designation: 'Founder' } }
     ).exec();
 
     await UserModel.updateMany(
-      { id: 'mem-1' },
-      { $set: { name: 'Mr. Sukh Sagar', department: 'Founder', designation: 'Founder' } }
+      { id: 'mem-1', $or: [{ designation: { $exists: false } }, { designation: '' }] },
+      { $set: { designation: 'Founder' } }
     ).exec();
 
     const membersCount = await MemberModel.countDocuments();

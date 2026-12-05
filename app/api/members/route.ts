@@ -54,16 +54,16 @@ export async function GET() {
     const members = rawMembers
       .filter(m => !purgedIds.has(m.id) && !purgedEmails.has(m.email?.toLowerCase().trim()))
       .map(m => {
-        const isCeoDept = m.id === 'mem-1' || m.email?.toLowerCase().trim() === 'ceo@urbangaon.com' || m.department === 'Leadership & CEO Desk' || m.department === 'Leadership & CEO';
-        const nextDept = isCeoDept ? 'Founder' : m.department;
-        const nextDesig = (m.id === 'mem-1' || m.email?.toLowerCase().trim() === 'ceo@urbangaon.com') ? 'Founder' : m.designation;
-        const nextName = (m.id === 'mem-1' || m.email?.toLowerCase().trim() === 'ceo@urbangaon.com') ? 'Mr. Sukh Sagar' : m.name;
+        const isLegacyCeoDept = m.department === 'Leadership & CEO Desk' || m.department === 'Leadership & CEO';
+        const nextDept = isLegacyCeoDept ? 'Founder' : m.department;
+        const nextDesig = (m.designation && m.designation.trim()) ? m.designation : ((m.id === 'mem-1' || m.email?.toLowerCase().trim() === 'ceo@urbangaon.com') ? 'Founder' : m.designation);
+        const nextName = (m.name && m.name.trim()) ? m.name : ((m.id === 'mem-1' || m.email?.toLowerCase().trim() === 'ceo@urbangaon.com') ? 'Mr. Sukh Sagar' : m.name);
         const isMem12 = m.id === 'mem-12' || m.email?.toLowerCase().trim() === 'aakash.das@urbangaon.com';
         const nextEmail = isMem12 ? 'techdesk@urbangaon.com' : m.email;
 
-        if (isCeoDept && (m.department !== 'Founder' || m.designation !== 'Founder' || m.name !== 'Mr. Sukh Sagar')) {
-          MemberModel.updateOne({ _id: m._id }, { $set: { department: 'Founder', designation: 'Founder', name: 'Mr. Sukh Sagar' } }).catch(() => {});
-          UserModel.updateMany({ id: 'mem-1' }, { $set: { department: 'Founder', designation: 'Founder', name: 'Mr. Sukh Sagar' } }).catch(() => {});
+        if (isLegacyCeoDept) {
+          MemberModel.updateOne({ _id: m._id }, { $set: { department: 'Founder' } }).catch(() => {});
+          UserModel.updateMany({ id: m.id }, { $set: { department: 'Founder' } }).catch(() => {});
         }
         if (isMem12 && m.email !== 'techdesk@urbangaon.com') {
           MemberModel.updateOne({ _id: m._id }, { $set: { email: 'techdesk@urbangaon.com' } }).catch(() => {});
@@ -332,9 +332,10 @@ export async function POST(req: NextRequest) {
 
 export async function PATCH(req: NextRequest) {
   try {
-    const authCheck = requireAuth(req, ['SUPER_ADMIN', 'ADMIN']);
+    const authCheck = requireAuth(req);
     if ('errorResponse' in authCheck) return authCheck.errorResponse;
     const authUser = authCheck.user;
+    const isAdminOrFounder = authUser.role === 'SUPER_ADMIN' || authUser.role === 'ADMIN' || authUser.isFounder;
 
     await connectDB();
     const rawBody = await req.json().catch(() => ({}));
@@ -390,6 +391,19 @@ export async function PATCH(req: NextRequest) {
 
     if (!member) {
       return NextResponse.json({ success: false, error: `Employee record was not found.` }, { status: 404 });
+    }
+
+    const isSelf =
+      member.id === authUser.userId ||
+      member.employeeId === authUser.userId ||
+      (member.email || '').toLowerCase().trim() === authUser.email.toLowerCase().trim();
+    if (!isAdminOrFounder && !isSelf) {
+      return NextResponse.json({ success: false, error: 'Forbidden: You can only update your own profile.' }, { status: 403 });
+    }
+    if (!isAdminOrFounder) {
+      // Prevent self role-escalation or status tampering
+      delete body.role;
+      delete body.status;
     }
 
     const memberId = member.id;
@@ -452,8 +466,8 @@ export async function PATCH(req: NextRequest) {
       }
     }
 
-    // 4. Update Role if provided
-    if (role && typeof role === 'string' && role.trim()) {
+    // 4. Update Role if provided (Admin / Founder only — prevents self role-escalation)
+    if (isAdminOrFounder && role && typeof role === 'string' && role.trim()) {
       const cleanRole = role.trim().toUpperCase();
       const validRoles = ['SUPER_ADMIN', 'ADMIN', 'MANAGER', 'EMPLOYEE'];
       if (validRoles.includes(cleanRole)) {
@@ -463,7 +477,7 @@ export async function PATCH(req: NextRequest) {
 
     if (department && typeof department === 'string' && department.trim()) updates.department = department.trim();
     if (designation && typeof designation === 'string' && designation.trim()) updates.designation = designation.trim();
-    if (status) updates.status = status;
+    if (isAdminOrFounder && status) updates.status = status;
     if (managerId !== undefined && typeof managerId === 'string') updates.managerId = managerId.trim();
     if (manager !== undefined && typeof manager === 'string') updates.manager = manager.trim();
     if (managerEmail !== undefined && typeof managerEmail === 'string') updates.managerEmail = managerEmail.trim().toLowerCase();
