@@ -1422,9 +1422,11 @@ export const Header: React.FC = () => {
                           <span style={{ fontSize: '0.72rem', fontWeight: 700, padding: '2px 8px', borderRadius: '4px', background: '#f0fdf4', color: '#166534', border: '1px solid #bbf7d0' }}>
                             {currentUser.designation || (currentUser.role !== 'EMPLOYEE' ? currentUser.role.replace('_', ' ') : 'Team Member')}
                           </span>
-                          <span style={{ fontSize: '0.72rem', fontWeight: 700, padding: '2px 8px', borderRadius: '4px', background: '#f1f5f9', color: '#475569' }}>
-                            {currentUser.department || 'UrbanGaon'}
-                          </span>
+                          {!isStrictCeo(currentUser) && (
+                            <span style={{ fontSize: '0.72rem', fontWeight: 700, padding: '2px 8px', borderRadius: '4px', background: '#f1f5f9', color: '#475569' }}>
+                              {currentUser.department || 'UrbanGaon'}
+                            </span>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -1842,7 +1844,9 @@ export const Header: React.FC = () => {
               >
                 <span>Designation: <strong style={{ color: '#166534' }}>{designationInput.trim() || currentUser.designation || (currentUser.role !== 'EMPLOYEE' ? currentUser.role.replace('_', ' ') : 'Team Member')}</strong></span>
                 <span>Employee ID: <strong style={{ color: '#0f172a' }}>{currentUser.employeeId || currentUser.id}</strong></span>
-                <span>Department: <strong style={{ color: '#475569' }}>{currentUser.department || 'UrbanGaon'}</strong></span>
+                {!isStrictCeo(currentUser) && (
+                  <span>Department: <strong style={{ color: '#475569' }}>{currentUser.department || 'UrbanGaon'}</strong></span>
+                )}
               </div>
 
               {/* Action Buttons */}
