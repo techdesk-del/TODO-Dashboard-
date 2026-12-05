@@ -36,8 +36,8 @@ interface AppContextType {
   activeMembers: TeamMember[];
   selectedDate: string; // 'YYYY-MM-DD'
   setSelectedDate: (date: string) => void;
-  viewScope: 'selected' | 'all';
-  setViewScope: (scope: 'selected' | 'all') => void;
+  viewScope: 'selected' | 'all' | 'overdue';
+  setViewScope: (scope: 'selected' | 'all' | 'overdue') => void;
   activeView: 'workspace' | 'calendar' | 'ceo_portal' | 'admin_hr' | 'team_view' | 'audit_trail' | 'system_config' | 'company_dashboard';
   setActiveView: (view: 'workspace' | 'calendar' | 'ceo_portal' | 'admin_hr' | 'team_view' | 'audit_trail' | 'system_config' | 'company_dashboard') => void;
   selectedMemberFilter: string | null;
@@ -151,7 +151,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [members]);
 
   const [selectedDate, setSelectedDate] = useState<string>(getTodayStr());
-  const [viewScope, setViewScope] = useState<'selected' | 'all'>('all');
+  const [viewScope, setViewScope] = useState<'selected' | 'all' | 'overdue'>('all');
   const [activeView, setActiveView] = useState<'workspace' | 'calendar' | 'ceo_portal' | 'admin_hr' | 'team_view' | 'audit_trail' | 'system_config' | 'company_dashboard'>('workspace');
   const [selectedMemberFilter, setSelectedMemberFilter] = useState<string | null>(null);
   const [bannerNotification, setBannerNotification] = useState<{ message: string; badge: string } | null>(null);
@@ -1041,11 +1041,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     } catch { }
 
-    // Heartbeat poll every 6 seconds as a guaranteed cross-device sync safety net.
+    // Heartbeat poll every 3 seconds when tab is visible as a guaranteed cross-device sync safety net.
     // SSE pushes instant mutations (<50ms), heartbeat handles edge network reconnects without overloading the server.
     const heartbeatTimer = setInterval(() => {
-      if (isMounted) refreshFromDB(true);
-    }, 6000);
+      if (isMounted && (typeof document === 'undefined' || document.visibilityState === 'visible')) {
+        refreshFromDB(true);
+      }
+    }, 3000);
 
     // Periodic governance trigger: guarantees overdue & pending notice emails are evaluated in real-time
     const runOverdueCheck = () => {

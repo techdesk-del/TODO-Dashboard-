@@ -47,12 +47,14 @@ export default function Home() {
     authModalInitialMode,
     viewScope,
     setViewScope,
+    refreshFromDB,
   } = useApp();
 
   const [assigneeFilter, setAssigneeFilter] = useState<'all' | 'assigned_to_me' | 'assigned_by_me'>('all');
   const [ceoEmployeeFilter, setCeoEmployeeFilter] = useState<string>('ALL');
   const [hideCompleted, setHideCompleted] = useState<boolean>(true);
   const [isMounted, setIsMounted] = useState(false);
+  const [, setLiveClockTick] = useState(0);
 
   // Enterprise Pagination States (SDE-3 / CEO Level)
   const [currentPage, setCurrentPage] = useState<number>(1);
@@ -65,6 +67,8 @@ export default function Home() {
 
   useEffect(() => {
     setIsMounted(true);
+    const timer = setInterval(() => setLiveClockTick(t => t + 1), 30000);
+    return () => clearInterval(timer);
   }, []);
 
   const isGuest = !isMounted || currentUser.id === 'guest';
@@ -178,14 +182,6 @@ export default function Home() {
     return visibleTasks;
   }, [visibleTasks, isStrictCeoUser, assigneeFilter, currentUser, currentCleanEmail, currentCleanName]);
 
-  const todayStr = getTodayStr();
-  const overdueTasks = partitionedTasks.filter(t => {
-    if (t.status === 'Done' || t.status === 'Cancelled') return false;
-    const effectiveDeadline = (t.dueDate && t.dueDate.trim().length > 0) ? t.dueDate.trim() : t.scheduledDate;
-    return Boolean(t.isOverdue || (effectiveDeadline && effectiveDeadline < todayStr));
-  });
-  const dateTasks = partitionedTasks.filter(t => isTaskForDate(t, selectedDate));
-
   const isDoneTask = (t: Task) => {
     if (!t) return false;
     if (t.status === 'Done') return true;
@@ -196,7 +192,22 @@ export default function Home() {
     }
   };
 
-  const scopedList = viewScope === 'all' ? partitionedTasks : dateTasks;
+  const todayStr = getTodayStr();
+  const tomorrowStr = getTomorrowStr();
+  const todayTasksCount = partitionedTasks.filter(t => isTaskForDate(t, todayStr)).length;
+  const tomorrowTasksCount = partitionedTasks.filter(t => isTaskForDate(t, tomorrowStr)).length;
+  const overdueTasks = partitionedTasks.filter(t => {
+    if (t.status === 'Cancelled' || isDoneTask(t)) return false;
+    const effectiveDeadline = (t.dueDate && t.dueDate.trim().length > 0) ? t.dueDate.trim() : t.scheduledDate;
+    return Boolean(t.isOverdue || (effectiveDeadline && effectiveDeadline < todayStr));
+  });
+  const dateTasks = partitionedTasks.filter(t => isTaskForDate(t, selectedDate));
+
+  const scopedList = viewScope === 'all'
+    ? partitionedTasks
+    : viewScope === 'overdue'
+      ? overdueTasks
+      : dateTasks;
   const completedCount = scopedList.filter(isDoneTask).length;
 
   const displayTasks = useMemo(() => {
@@ -357,7 +368,10 @@ export default function Home() {
                   <div className="overdue-alert-actions" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
                     <button
                       type="button"
-                      onClick={() => setViewScope('all')}
+                      onClick={() => {
+                        setViewScope('overdue');
+                        void refreshFromDB();
+                      }}
                       style={{
                         padding: '6px 12px',
                         fontSize: '0.75rem',
@@ -379,9 +393,15 @@ export default function Home() {
                       type="button"
                       onClick={() => {
                         overdueTasks.forEach(t => {
-                          updateTask(t.id, { scheduledDate: todayStr }, `Rescheduled overdue deliverable to today (${todayStr})`);
+                          updateTask(
+                            t.id,
+                            { scheduledDate: todayStr, dueDate: todayStr, isOverdue: false },
+                            `Rescheduled overdue deliverable to today (${todayStr})`
+                          );
                         });
                         setSelectedDate(todayStr);
+                        setViewScope('selected');
+                        void refreshFromDB();
                       }}
                       style={{
                         padding: '6px 14px',
@@ -408,75 +428,289 @@ export default function Home() {
               )}
 
               {/* Tasks Heading & Scope Selector (All Dates vs Selected Date) */}
-              <div className="workspace-heading-row" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem', width: '100%', paddingBottom: '0.5rem' }}>
-                <div>
-                  <div className="workspace-date-title" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                    <CalendarDays size={18} color="#2563eb" />
-                    <span>
-                      {isCeo
-                        ? (viewScope === 'all' ? `Executive Company-Wide Deliverables (${visibleTasks.length})` : `Tasks for: ${formatDateTitle(selectedDate)}`)
-                        : (viewScope === 'all' ? `My Deliverables & Tasks (${visibleTasks.length})` : `My Tasks for: ${formatDateTitle(selectedDate)}`)}
-                    </span>
+              <div className="workspace-heading-row" style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem', width: '100%', paddingBottom: '0.5rem' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem', width: '100%' }}>
+                  <div style={{ flex: '1 1 260px', minWidth: 0 }}>
+                    <div className="workspace-date-title" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                      <CalendarDays size={18} color={viewScope === 'overdue' ? '#e11d48' : '#2563eb'} />
+                      <span>
+                        {viewScope === 'overdue'
+                          ? `Pending / Overdue Deliverables (${overdueTasks.length})`
+                          : isCeo
+                            ? (viewScope === 'all' ? `Executive Company-Wide Deliverables (${visibleTasks.length})` : `Tasks for: ${formatDateTitle(selectedDate)}`)
+                            : (viewScope === 'all' ? `My Deliverables & Tasks (${visibleTasks.length})` : `My Tasks for: ${formatDateTitle(selectedDate)}`)}
+                      </span>
+                    </div>
+                    <div className="workspace-date-sub">
+                      {viewScope === 'overdue'
+                        ? `Real-Time Pending Queue • ${overdueTasks.length} Unfinished Overdue Deliverable${overdueTasks.length === 1 ? '' : 's'}${totalPages > 1 ? ` • Page ${safeCurrentPage} of ${totalPages}` : ''}`
+                        : isCeo
+                          ? (viewScope === 'all'
+                            ? `Worldwide Real-Time Ledger • ${visibleTasks.length} Total Deliverables Across All Employees${totalPages > 1 ? ` • Page ${safeCurrentPage} of ${totalPages}` : ''}`
+                            : `Filtered from Calendar • ${dateTasks.length} Tasks Scheduled for this Date${totalPages > 1 ? ` • Page ${safeCurrentPage} of ${totalPages}` : ''}`)
+                          : (viewScope === 'all'
+                            ? `Private Employee Workspace • Only displaying tasks created by or assigned to ${currentUser.name}${totalPages > 1 ? ` • Page ${safeCurrentPage} of ${totalPages}` : ''}`
+                            : `Private Schedule • ${dateTasks.length} of your tasks scheduled for this date${totalPages > 1 ? ` • Page ${safeCurrentPage} of ${totalPages}` : ''}`)}
+                    </div>
                   </div>
-                  <div className="workspace-date-sub">
-                    {isCeo
-                      ? (viewScope === 'all'
-                        ? `Worldwide Real-Time Ledger • ${visibleTasks.length} Total Deliverables Across All Employees${totalPages > 1 ? ` • Page ${safeCurrentPage} of ${totalPages}` : ''}`
-                        : `Filtered from Calendar • ${dateTasks.length} Tasks Scheduled for this Date${totalPages > 1 ? ` • Page ${safeCurrentPage} of ${totalPages}` : ''}`)
-                      : (viewScope === 'all'
-                        ? `Private Employee Workspace • Only displaying tasks created by or assigned to ${currentUser.name}${totalPages > 1 ? ` • Page ${safeCurrentPage} of ${totalPages}` : ''}`
-                        : `Private Schedule • ${dateTasks.length} of your tasks scheduled for this date${totalPages > 1 ? ` • Page ${safeCurrentPage} of ${totalPages}` : ''}`)}
+
+                  {/* Top-Right Quick Actions (aligned flush with heading across all roles) */}
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap', flexShrink: 0, marginLeft: 'auto' }}>
+                    <button
+                      type="button"
+                      onClick={() => setActiveView('company_dashboard')}
+                      style={{
+                        height: '32px',
+                        padding: '0 11px',
+                        fontSize: '0.74rem',
+                        fontWeight: 700,
+                        border: '1px solid #cbd5e1',
+                        borderRadius: '8px',
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '5px',
+                        whiteSpace: 'nowrap',
+                        background: '#ffffff',
+                        color: '#2563eb',
+                        boxShadow: 'none',
+                        transition: 'all 0.15s ease'
+                      }}
+                      title="View Company-Wide Live Deliverables Table across all staff"
+                    >
+                      <Layers size={13} />
+                      <span>Company Table</span>
+                    </button>
+
+                    {completedCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setHideCompleted(prev => !prev)}
+                        style={{
+                          height: '32px',
+                          padding: '0 11px',
+                          fontSize: '0.74rem',
+                          fontWeight: 700,
+                          borderRadius: '8px',
+                          border: '1px solid #cbd5e1',
+                          background: hideCompleted ? '#ffffff' : '#eff6ff',
+                          color: hideCompleted ? '#475569' : '#2563eb',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '5px',
+                          whiteSpace: 'nowrap',
+                          cursor: 'pointer',
+                          boxShadow: 'none',
+                          transition: 'all 0.15s ease'
+                        }}
+                        title={hideCompleted ? `Show ${completedCount} finished deliverable(s)` : 'Hide finished deliverables'}
+                      >
+                        {hideCompleted ? <Eye size={13} /> : <EyeOff size={13} />}
+                        <span>{hideCompleted ? `Show Completed (${completedCount})` : `Hide Completed (${completedCount})`}</span>
+                      </button>
+                    )}
+
+                    {/* Flowchart 6: Add Task Button (Disabled & Hidden for CEO - Executive Monitor Mode) */}
+                    {!isCeoMonitoring && (
+                      <button
+                        type="button"
+                        onClick={() => setIsCreateTaskModalOpen(true)}
+                        style={{
+                          height: '32px',
+                          padding: '0 13px',
+                          fontSize: '0.74rem',
+                          fontWeight: 800,
+                          borderRadius: '8px',
+                          border: 'none',
+                          background: 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)',
+                          color: '#ffffff',
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '5px',
+                          boxShadow: '0 1px 3px rgba(37,99,235,0.25)',
+                          whiteSpace: 'nowrap',
+                          flexShrink: 0
+                        }}
+                      >
+                        <Plus size={14} strokeWidth={2.75} />
+                        <span>Add Task</span>
+                      </button>
+                    )}
                   </div>
                 </div>
 
                 {/* Flowchart 6 View Partition Tabs & Scope Switcher */}
-                <div style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '0.5rem',
-                  flexWrap: 'wrap',
-                  width: '100%',
-                  maxWidth: '100%',
-                  boxSizing: 'border-box',
-                  paddingBottom: '2px'
-                }}>
-                  {/* Flowchart 6 View Partition Tabs & Scope Switcher */}
-                  {isCeoMonitoring ? (
+                {isCeoMonitoring ? (
+                  <div style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '0.65rem',
+                    flexWrap: 'wrap',
+                    width: '100%',
+                    padding: '4px 0',
+                    background: 'transparent',
+                    boxSizing: 'border-box'
+                  }}>
+                    {/* Left: Clean Date Tabs (All Tasks | Today | Tomorrow) */}
                     <div style={{
-                      display: 'flex',
+                      display: 'inline-flex',
                       alignItems: 'center',
                       gap: '6px',
-                      background: '#f1f5f9',
-                      padding: '4px 8px',
-                      borderRadius: '8px',
-                      flexWrap: 'wrap',
-                      maxWidth: '100%',
-                      boxSizing: 'border-box',
-                      border: '1px solid #e2e8f0'
+                      background: 'transparent',
+                      padding: 0,
+                      flexWrap: 'wrap'
                     }}>
-                      <span style={{ fontSize: '0.74rem', fontWeight: 800, color: '#1e293b', whiteSpace: 'nowrap' }}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setViewScope('all');
+                          setAssigneeFilter('all');
+                          void refreshFromDB();
+                        }}
+                        style={{
+                          height: '32px',
+                          padding: '0 12px',
+                          fontSize: '0.75rem',
+                          fontWeight: 700,
+                          border: viewScope === 'all' ? '1px solid #2563eb' : '1px solid #e2e8f0',
+                          borderRadius: '8px',
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '5px',
+                          whiteSpace: 'nowrap',
+                          background: viewScope === 'all' ? '#2563eb' : '#ffffff',
+                          color: viewScope === 'all' ? '#ffffff' : '#475569',
+                          boxShadow: 'none',
+                          transition: 'all 0.15s ease'
+                        }}
+                        title="Show all deliverables across all dates"
+                      >
+                        <Globe size={13} />
+                        All Tasks ({partitionedTasks.length})
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedDate(todayStr);
+                          setViewScope('selected');
+                          void refreshFromDB();
+                        }}
+                        style={{
+                          height: '32px',
+                          padding: '0 12px',
+                          fontSize: '0.75rem',
+                          fontWeight: 700,
+                          border: viewScope === 'selected' && selectedDate === todayStr ? '1px solid #2563eb' : '1px solid #e2e8f0',
+                          borderRadius: '8px',
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '5px',
+                          whiteSpace: 'nowrap',
+                          background: viewScope === 'selected' && selectedDate === todayStr ? '#2563eb' : '#ffffff',
+                          color: viewScope === 'selected' && selectedDate === todayStr ? '#ffffff' : '#475569',
+                          boxShadow: 'none',
+                          transition: 'all 0.15s ease'
+                        }}
+                        title={`Show deliverables scheduled for Today (${formatDateDayMonth(todayStr)})`}
+                      >
+                        <CalendarDays size={13} />
+                        Today ({formatDateDayMonth(todayStr)}) ({todayTasksCount})
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedDate(tomorrowStr);
+                          setViewScope('selected');
+                          void refreshFromDB();
+                        }}
+                        style={{
+                          height: '32px',
+                          padding: '0 12px',
+                          fontSize: '0.75rem',
+                          fontWeight: 700,
+                          border: viewScope === 'selected' && selectedDate === tomorrowStr ? '1px solid #2563eb' : '1px solid #e2e8f0',
+                          borderRadius: '8px',
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '5px',
+                          whiteSpace: 'nowrap',
+                          background: viewScope === 'selected' && selectedDate === tomorrowStr ? '#2563eb' : '#ffffff',
+                          color: viewScope === 'selected' && selectedDate === tomorrowStr ? '#ffffff' : '#475569',
+                          boxShadow: 'none',
+                          transition: 'all 0.15s ease'
+                        }}
+                        title={`Show deliverables scheduled for Tomorrow (${formatDateDayMonth(tomorrowStr)})`}
+                      >
+                        <CalendarDays size={13} />
+                        Tomorrow ({formatDateDayMonth(tomorrowStr)}) ({tomorrowTasksCount})
+                      </button>
+
+                      {viewScope === 'selected' && selectedDate !== todayStr && selectedDate !== tomorrowStr && (
+                        <button
+                          type="button"
+                          onClick={() => setViewScope('selected')}
+                          style={{
+                            height: '32px',
+                            padding: '0 12px',
+                            fontSize: '0.75rem',
+                            fontWeight: 700,
+                            border: '1px solid #2563eb',
+                            borderRadius: '8px',
+                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '5px',
+                            whiteSpace: 'nowrap',
+                            background: '#eff6ff',
+                            color: '#1d4ed8',
+                            boxShadow: 'none',
+                            transition: 'all 0.15s ease'
+                          }}
+                        >
+                          <CalendarDays size={13} />
+                          {formatDateDayMonth(selectedDate)} ({dateTasks.length})
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Right: Staff Filter (aligned flush right on the same row) */}
+                    <div style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '8px',
+                      marginLeft: 'auto'
+                    }}>
+                      <span style={{ fontSize: '0.74rem', fontWeight: 700, color: '#475569', whiteSpace: 'nowrap' }}>
                         Staff Filter:
                       </span>
                       <select
                         value={ceoEmployeeFilter}
                         onChange={(e) => setCeoEmployeeFilter(e.target.value)}
                         style={{
-                          padding: '4px 8px',
-                          fontSize: '0.74rem',
+                          height: '34px',
+                          padding: '0 10px',
+                          fontSize: '0.75rem',
                           fontWeight: 700,
-                          borderRadius: '6px',
+                          borderRadius: '8px',
                           border: '1px solid #cbd5e1',
                           background: '#ffffff',
                           color: '#0f172a',
                           cursor: 'pointer',
                           outline: 'none',
-                          flex: '1 1 160px',
-                          minWidth: 0,
-                          maxWidth: '100%',
+                          minWidth: '210px',
+                          maxWidth: '260px',
+                          boxShadow: '0 1px 2px rgba(15, 23, 42, 0.04)'
                         }}
                         title="Select an employee to isolate and monitor their corporate deliverables"
                       >
-                        <option value="ALL">All Monitored Staff ({tasks.filter(t => t.status !== 'Cancelled').length} tasks)</option>
+                        <option value="ALL">All Monitored Staff ({tasks.filter(t => t.status !== 'Cancelled').length})</option>
                         {activeMembers.filter(m => !isStrictCeo(m)).map(emp => (
                           <option key={emp.id} value={emp.id}>
                             {emp.name} ({emp.department})
@@ -484,22 +718,37 @@ export default function Home() {
                         ))}
                       </select>
                     </div>
-                  ) : (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '3px', background: '#f1f5f9', padding: '3px', borderRadius: '8px', maxWidth: '100%', boxSizing: 'border-box', flexWrap: 'wrap' }}>
+                  </div>
+                ) : (
+                  <div style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '0.5rem',
+                    flexWrap: 'wrap',
+                    width: '100%',
+                    maxWidth: '100%',
+                    boxSizing: 'border-box',
+                    padding: '2px 0'
+                  }}>
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                       <button
                         type="button"
                         onClick={() => setAssigneeFilter('all')}
                         style={{
-                          padding: '5px 10px',
+                          height: '32px',
+                          padding: '0 12px',
                           fontSize: '0.74rem',
                           fontWeight: 700,
-                          border: 'none',
-                          borderRadius: '6px',
+                          border: assigneeFilter === 'all' ? '1px solid #2563eb' : '1px solid #e2e8f0',
+                          borderRadius: '8px',
                           cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
                           whiteSpace: 'nowrap',
-                          background: assigneeFilter === 'all' ? '#2563eb' : 'transparent',
+                          background: assigneeFilter === 'all' ? '#2563eb' : '#ffffff',
                           color: assigneeFilter === 'all' ? '#ffffff' : '#475569',
-                          boxShadow: assigneeFilter === 'all' ? '0 1px 3px rgba(37,99,235,0.25)' : 'none',
+                          boxShadow: 'none',
                           transition: 'all 0.15s ease'
                         }}
                         title="Show all tasks assigned to you and tasks you assigned to others"
@@ -510,16 +759,19 @@ export default function Home() {
                         type="button"
                         onClick={() => setAssigneeFilter('assigned_to_me')}
                         style={{
-                          padding: '5px 10px',
+                          height: '32px',
+                          padding: '0 12px',
                           fontSize: '0.74rem',
                           fontWeight: 700,
-                          border: 'none',
-                          borderRadius: '6px',
+                          border: assigneeFilter === 'assigned_to_me' ? '1px solid #2563eb' : '1px solid #e2e8f0',
+                          borderRadius: '8px',
                           cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
                           whiteSpace: 'nowrap',
-                          background: assigneeFilter === 'assigned_to_me' ? '#2563eb' : 'transparent',
+                          background: assigneeFilter === 'assigned_to_me' ? '#2563eb' : '#ffffff',
                           color: assigneeFilter === 'assigned_to_me' ? '#ffffff' : '#475569',
-                          boxShadow: assigneeFilter === 'assigned_to_me' ? '0 1px 3px rgba(37,99,235,0.25)' : 'none',
+                          boxShadow: 'none',
                           transition: 'all 0.15s ease'
                         }}
                         title="Show deliverables assigned to you"
@@ -530,16 +782,19 @@ export default function Home() {
                         type="button"
                         onClick={() => setAssigneeFilter('assigned_by_me')}
                         style={{
-                          padding: '5px 10px',
+                          height: '32px',
+                          padding: '0 12px',
                           fontSize: '0.74rem',
                           fontWeight: 700,
-                          border: 'none',
-                          borderRadius: '6px',
+                          border: assigneeFilter === 'assigned_by_me' ? '1px solid #2563eb' : '1px solid #e2e8f0',
+                          borderRadius: '8px',
                           cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
                           whiteSpace: 'nowrap',
-                          background: assigneeFilter === 'assigned_by_me' ? '#7c3aed' : 'transparent',
+                          background: assigneeFilter === 'assigned_by_me' ? '#2563eb' : '#ffffff',
                           color: assigneeFilter === 'assigned_by_me' ? '#ffffff' : '#475569',
-                          boxShadow: assigneeFilter === 'assigned_by_me' ? '0 1px 3px rgba(124,58,237,0.25)' : 'none',
+                          boxShadow: 'none',
                           transition: 'all 0.15s ease'
                         }}
                         title="Show deliverables you assigned to other employees"
@@ -547,141 +802,68 @@ export default function Home() {
                         Assigned by Me ({assignedByMeCount})
                       </button>
                     </div>
-                  )}
 
-                  {/* Scope Switcher: All Dates vs Selected Date */}
-                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', background: '#f1f5f9', padding: '3px', borderRadius: '8px', flexShrink: 0 }}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setViewScope('all');
-                        setAssigneeFilter('all');
-                      }}
-                      style={{
-                        padding: '5px 11px',
-                        fontSize: '0.75rem',
-                        fontWeight: 700,
-                        border: 'none',
-                        borderRadius: '6px',
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '5px',
-                        whiteSpace: 'nowrap',
-                        background: viewScope === 'all' ? '#2563eb' : 'transparent',
-                        color: viewScope === 'all' ? '#ffffff' : '#64748b',
-                        boxShadow: viewScope === 'all' ? '0 1px 3px rgba(37,99,235,0.3)' : 'none',
-                        transition: 'all 0.15s ease'
-                      }}
-                      title="Show all deliverables across all dates (27, 28, 29, etc.)"
-                    >
-                      <Globe size={13} />
-                      All Dates ({visibleTasks.length})
-                    </button>
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexShrink: 0, marginLeft: 'auto' }}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setViewScope('all');
+                          setAssigneeFilter('all');
+                          void refreshFromDB();
+                        }}
+                        style={{
+                          height: '32px',
+                          padding: '0 12px',
+                          fontSize: '0.74rem',
+                          fontWeight: 700,
+                          border: viewScope === 'all' ? '1px solid #2563eb' : '1px solid #e2e8f0',
+                          borderRadius: '8px',
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '5px',
+                          whiteSpace: 'nowrap',
+                          background: viewScope === 'all' ? '#2563eb' : '#ffffff',
+                          color: viewScope === 'all' ? '#ffffff' : '#475569',
+                          boxShadow: 'none',
+                          transition: 'all 0.15s ease'
+                        }}
+                        title="Show all deliverables across all dates (27, 28, 29, etc.)"
+                      >
+                        <Globe size={13} />
+                        All Dates ({visibleTasks.length})
+                      </button>
 
-                    <button
-                      type="button"
-                      onClick={() => setViewScope('selected')}
-                      style={{
-                        padding: '5px 11px',
-                        fontSize: '0.75rem',
-                        fontWeight: 700,
-                        border: 'none',
-                        borderRadius: '6px',
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '5px',
-                        whiteSpace: 'nowrap',
-                        background: viewScope === 'selected' ? '#ffffff' : 'transparent',
-                        color: viewScope === 'selected' ? '#0f172a' : '#64748b',
-                        boxShadow: viewScope === 'selected' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
-                        transition: 'all 0.15s ease'
-                      }}
-                    >
-                      <CalendarDays size={13} />
-                      {selectedDate === todayStr ? `Today (${dateTasks.length})` : selectedDate === getTomorrowStr() ? `Tomorrow (${dateTasks.length})` : `${formatDateDayMonth(selectedDate)} (${dateTasks.length})`}
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setViewScope('selected');
+                          void refreshFromDB();
+                        }}
+                        style={{
+                          height: '32px',
+                          padding: '0 12px',
+                          fontSize: '0.74rem',
+                          fontWeight: 700,
+                          border: viewScope === 'selected' ? '1px solid #2563eb' : '1px solid #e2e8f0',
+                          borderRadius: '8px',
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '5px',
+                          whiteSpace: 'nowrap',
+                          background: viewScope === 'selected' ? '#2563eb' : '#ffffff',
+                          color: viewScope === 'selected' ? '#ffffff' : '#475569',
+                          boxShadow: 'none',
+                          transition: 'all 0.15s ease'
+                        }}
+                      >
+                        <CalendarDays size={13} />
+                        {selectedDate === todayStr ? `Today (${dateTasks.length})` : selectedDate === getTomorrowStr() ? `Tomorrow (${dateTasks.length})` : `${formatDateDayMonth(selectedDate)} (${dateTasks.length})`}
+                      </button>
+                    </div>
                   </div>
-
-                  <button
-                    type="button"
-                    onClick={() => setActiveView('company_dashboard')}
-                    style={{
-                      padding: '5px 11px',
-                      fontSize: '0.75rem',
-                      fontWeight: 700,
-                      border: '1px solid #cbd5e1',
-                      borderRadius: '8px',
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '5px',
-                      whiteSpace: 'nowrap',
-                      background: '#ffffff',
-                      color: '#2563eb',
-                      boxShadow: '0 1px 2px rgba(0,0,0,0.05)',
-                      transition: 'all 0.15s ease'
-                    }}
-                    title="View Company-Wide Live Deliverables Table across all staff"
-                  >
-                    <Layers size={13} />
-                    <span>Company Table</span>
-                  </button>
-
-                  {completedCount > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setHideCompleted(prev => !prev)}
-                      style={{
-                        padding: '5px 11px',
-                        fontSize: '0.74rem',
-                        fontWeight: 700,
-                        borderRadius: '6px',
-                        border: '1px solid #cbd5e1',
-                        background: hideCompleted ? '#ffffff' : '#eff6ff',
-                        color: hideCompleted ? '#64748b' : '#2563eb',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '5px',
-                        cursor: 'pointer',
-                        boxShadow: '0 1px 2px rgba(0,0,0,0.05)',
-                        transition: 'all 0.15s ease'
-                      }}
-                      title={hideCompleted ? `Show ${completedCount} finished deliverable(s)` : 'Hide finished deliverables'}
-                    >
-                      {hideCompleted ? <Eye size={13} /> : <EyeOff size={13} />}
-                      <span>{hideCompleted ? `Show Completed (${completedCount})` : `Hide Completed (${completedCount})`}</span>
-                    </button>
-                  )}
-
-                  {/* Flowchart 6: Add Task Button (Disabled & Hidden for CEO - Executive Monitor Mode) */}
-                  {!isCeoMonitoring && (
-                    <button
-                      type="button"
-                      onClick={() => setIsCreateTaskModalOpen(true)}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '5px',
-                        padding: '5px 12px',
-                        fontSize: '0.76rem',
-                        fontWeight: 800,
-                        borderRadius: '7px',
-                        border: 'none',
-                        background: 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)',
-                        color: '#ffffff',
-                        cursor: 'pointer',
-                        boxShadow: '0 2px 4px rgba(37,99,235,0.25)',
-                        whiteSpace: 'nowrap',
-                        flexShrink: 0
-                      }}
-                    >
-                      <Plus size={14} strokeWidth={2.75} />
-                      <span>Add Task</span>
-                    </button>
-                  )}
-                </div>
+                )}
               </div>
 
               {/* Task Cards List (Slide 4, 7, 8) */}

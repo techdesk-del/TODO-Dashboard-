@@ -40,14 +40,20 @@ export const Sidebar: React.FC = () => {
     logoutUser,
     setBannerNotification,
     setIsAuthModalOpen,
-    setAuthModalInitialMode
+    setAuthModalInitialMode,
+    refreshFromDB
   } = useApp();
 
   const closeSidebar = () => setIsMobileNavOpen(false);
 
-  // ── Hydration safety ─────────────────────────────────────────────
+  // ── Hydration safety & live midnight rollover clock ──────────────
   const [isMounted, setIsMounted] = useState(false);
-  useEffect(() => { setIsMounted(true); }, []);
+  const [, setLiveClockTick] = useState(0);
+  useEffect(() => {
+    setIsMounted(true);
+    const timer = setInterval(() => setLiveClockTick(t => t + 1), 30000);
+    return () => clearInterval(timer);
+  }, []);
 
   // Today & Tomorrow dynamic strings
   const todayStr = getTodayStr();
@@ -263,12 +269,14 @@ export const Sidebar: React.FC = () => {
           </div>
         </div>
 
-        {/* Filter Shortcuts: Synchronized to Today and Tomorrow */}
+        {/* Filter Shortcuts: Synchronized to Today, Tomorrow & Pending/Overdue in real time */}
         {(() => {
-          const isAllActive = viewScope === 'all' && activeView === 'workspace';
+          const isOverdueActive = viewScope === 'overdue' && activeView === 'workspace';
           const isTodayActive = viewScope === 'selected' && selectedDate === todayStr && activeView === 'workspace';
           const isTomorrowActive = viewScope === 'selected' && selectedDate === tomorrowStr && activeView === 'workspace';
-          const isOverdueActive = viewScope === 'selected' && selectedDate < todayStr && activeView === 'workspace';
+          const isAllActive = isStrictCeoUser
+            ? activeView === 'workspace' && !isOverdueActive
+            : viewScope === 'all' && activeView === 'workspace';
 
           return (
             <div className="filter-shortcuts-group">
@@ -280,6 +288,8 @@ export const Sidebar: React.FC = () => {
                 onClick={() => {
                   setViewScope('all');
                   setActiveView('workspace');
+                  void refreshFromDB();
+                  closeSidebar();
                 }}
               >
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start' }}>
@@ -291,38 +301,46 @@ export const Sidebar: React.FC = () => {
                 </div>
                 <span className="filter-badge-count">{userVisibleTasks.length}</span>
               </button>
-              
-              <button
-                type="button"
-                className={`filter-shortcut-btn ${isTodayActive ? 'active' : ''}`}
-                onClick={() => {
-                  setSelectedDate(todayStr);
-                  setViewScope('selected');
-                  setActiveView('workspace');
-                }}
-              >
-                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start' }}>
-                  <span>Today ({formatDateDayMonth(todayStr)})</span>
-                  <span style={{ fontSize: '0.68rem', opacity: 0.75 }}>{todayCount} Active Deliverables</span>
-                </div>
-                <span className="filter-badge-count">{todayCount}</span>
-              </button>
 
-              <button
-                type="button"
-                className={`filter-shortcut-btn ${isTomorrowActive ? 'active' : ''}`}
-                onClick={() => {
-                  setSelectedDate(tomorrowStr);
-                  setViewScope('selected');
-                  setActiveView('workspace');
-                }}
-              >
-                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start' }}>
-                  <span>Tomorrow ({formatDateDayMonth(tomorrowStr)})</span>
-                  <span style={{ fontSize: '0.68rem', opacity: 0.75 }}>{tomorrowCount} Scheduled Deliverables</span>
-                </div>
-                <span className="filter-badge-count">{tomorrowCount}</span>
-              </button>
+              {!isStrictCeoUser && (
+                <>
+                  <button
+                    type="button"
+                    className={`filter-shortcut-btn ${isTodayActive ? 'active' : ''}`}
+                    onClick={() => {
+                      setSelectedDate(todayStr);
+                      setViewScope('selected');
+                      setActiveView('workspace');
+                      void refreshFromDB();
+                      closeSidebar();
+                    }}
+                  >
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start' }}>
+                      <span>Today ({formatDateDayMonth(todayStr)})</span>
+                      <span style={{ fontSize: '0.68rem', opacity: 0.75 }}>{todayCount} Active Deliverables</span>
+                    </div>
+                    <span className="filter-badge-count">{todayCount}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className={`filter-shortcut-btn ${isTomorrowActive ? 'active' : ''}`}
+                    onClick={() => {
+                      setSelectedDate(tomorrowStr);
+                      setViewScope('selected');
+                      setActiveView('workspace');
+                      void refreshFromDB();
+                      closeSidebar();
+                    }}
+                  >
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start' }}>
+                      <span>Tomorrow ({formatDateDayMonth(tomorrowStr)})</span>
+                      <span style={{ fontSize: '0.68rem', opacity: 0.75 }}>{tomorrowCount} Scheduled Deliverables</span>
+                    </div>
+                    <span className="filter-badge-count">{tomorrowCount}</span>
+                  </button>
+                </>
+              )}
 
               {overdueCount > 0 && (
                 <button
@@ -334,10 +352,10 @@ export const Sidebar: React.FC = () => {
                     color: '#e11d48'
                   }}
                   onClick={() => {
-                    const pastDate = userVisibleTasks.find(t => t.scheduledDate < todayStr && t.status !== 'Done')?.scheduledDate || todayStr;
-                    setSelectedDate(pastDate);
-                    setViewScope('selected');
+                    setViewScope('overdue');
                     setActiveView('workspace');
+                    void refreshFromDB();
+                    closeSidebar();
                   }}
                 >
                   <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start' }}>
