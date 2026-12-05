@@ -87,7 +87,7 @@ export function broadcastMemberMutation(payload: {
 }
 
 export function broadcastNotificationMutation(payload: {
-  action: 'CREATED' | 'READ' | 'READ_ALL';
+  action: 'CREATED' | 'READ' | 'READ_ALL' | 'REFRESH';
   recipientEmail?: string;
   notificationId?: string;
   notification?: unknown;

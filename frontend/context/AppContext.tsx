@@ -235,7 +235,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   useEffect(() => {
     refreshNotifications();
-    const interval = setInterval(refreshNotifications, 10000);
+    const interval = setInterval(refreshNotifications, 4000);
     return () => clearInterval(interval);
   }, [refreshNotifications]);
 
@@ -907,6 +907,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             } else if (data.action === 'READ_ALL') {
               if (targetEmail && activeUserEmail && targetEmail !== activeUserEmail) return;
               setInAppNotifications(prev => prev.map(n => ({ ...n, read: true })));
+            } else if (data.action === 'REFRESH') {
+              if (isMounted) refreshNotifications();
             }
           } catch { }
         });

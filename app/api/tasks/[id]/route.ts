@@ -9,7 +9,8 @@ import connectDB from '@/lib/db';
 import { TaskModel } from '@/models/Task';
 import { getTodayStr } from '@/shared/lib/dateUtils';
 import { AuditLogModel } from '@/models/AuditLog';
-import { broadcastTaskMutation, markTaskDeleted } from '@/lib/events';
+import { InAppNotificationModel } from '@/models/InAppNotification';
+import { broadcastTaskMutation, broadcastNotificationMutation, markTaskDeleted } from '@/lib/events';
 
 import { computeMultiAssigneeStatus } from '@/shared/lib/multiAssignee';
 import { isStrictCeo, isCeoUser } from '@/shared/lib/rosterData';
@@ -215,6 +216,7 @@ export async function PATCH(req: NextRequest, ctx: RouteContext) {
       taskTitle: (updated as { title?: string }).title || id,
       task: updated,
     });
+    broadcastNotificationMutation({ action: 'REFRESH' });
 
     return NextResponse.json({ success: true, data: updated });
   } catch (err: unknown) {
@@ -268,6 +270,8 @@ export async function DELETE(req: NextRequest, ctx: RouteContext) {
 
     // Immediately mark as deleted in in-memory tombstone to eliminate replication race condition
     markTaskDeleted(id);
+    await InAppNotificationModel.deleteMany({ taskId: id }).catch(() => {});
+    broadcastNotificationMutation({ action: 'REFRESH' });
 
     const taskTitle = (deletedOrUpdated as { title?: string }).title || id;
 

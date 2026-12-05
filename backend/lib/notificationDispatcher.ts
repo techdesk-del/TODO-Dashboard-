@@ -23,6 +23,7 @@ import { AuditLogModel } from '@/models/AuditLog';
 import { MemberModel } from '@/models/Member';
 import { TaskModel } from '@/models/Task';
 import { PurgedMemberModel } from '@/models/PurgedMember';
+import { broadcastNotificationMutation } from '@/lib/events';
 import { findOfficialEmployeeByEmail } from '@/shared/lib/rosterData';
 import {
   sendTaskAssignedEmail,
@@ -165,7 +166,7 @@ export async function dispatchNotificationFlow(
     if (!recipient.email || !recipient.email.includes('@')) continue;
 
     try {
-      await InAppNotificationModel.create({
+      const notifDoc = await InAppNotificationModel.create({
         id: `notif-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
         recipientEmail: recipient.email.toLowerCase(),
         recipientName: recipient.name,
@@ -175,6 +176,12 @@ export async function dispatchNotificationFlow(
         taskId: event.taskId,
         read: false,
         createdAt: nowIso,
+      });
+      broadcastNotificationMutation({
+        action: 'CREATED',
+        recipientEmail: recipient.email.toLowerCase(),
+        notificationId: notifDoc.id,
+        notification: notifDoc.toObject ? notifDoc.toObject() : notifDoc,
       });
       inAppCreatedCount++;
     } catch (err) {

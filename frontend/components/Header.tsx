@@ -54,6 +54,7 @@ export const Header: React.FC = () => {
     setAuthModalInitialMode,
     inAppNotifications,
     unreadNotificationsCount,
+    refreshNotifications,
     markNotificationRead,
     markAllNotificationsRead,
     updateProfileName,
@@ -927,7 +928,13 @@ export const Header: React.FC = () => {
                   <div ref={notificationMenuRef} style={{ position: 'relative' }}>
                     <button
                       type="button"
-                      onClick={() => setIsNotificationCenterOpen(!isNotificationCenterOpen)}
+                      onClick={() => {
+                        const nextOpen = !isNotificationCenterOpen;
+                        setIsNotificationCenterOpen(nextOpen);
+                        if (nextOpen) {
+                          refreshNotifications();
+                        }
+                      }}
                       className="btn-secondary header-icon-btn"
                       style={{
                         width: '32px',

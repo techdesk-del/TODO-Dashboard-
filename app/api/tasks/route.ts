@@ -13,7 +13,7 @@ import { PurgedMemberModel } from '@/models/PurgedMember';
 import { AuditLogModel } from '@/models/AuditLog';
 import { InAppNotificationModel } from '@/models/InAppNotification';
 import { INITIAL_TASKS, INITIAL_MEMBERS } from '@/shared/lib/mockData';
-import { broadcastTaskMutation, isTaskDeleted, unmarkTaskDeleted, globalDeletedTaskIds } from '@/lib/events';
+import { broadcastTaskMutation, broadcastNotificationMutation, isTaskDeleted, unmarkTaskDeleted, globalDeletedTaskIds } from '@/lib/events';
 import { sendTaskAssignmentEmail } from '@/lib/email';
 import { isStrictCeo, isCeoUser } from '@/shared/lib/rosterData';
 import { computeMultiAssigneeStatus } from '@/shared/lib/multiAssignee';
@@ -275,17 +275,27 @@ export async function POST(req: NextRequest) {
       const activeAssigneesForAlerts = uniqueAssignees.filter(a => !onLeaveEmails.has(a.email));
 
       for (const assignee of activeAssigneesForAlerts) {
-        InAppNotificationModel.create({
+        const notifPayload = {
           id: `notif-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
           recipientEmail: assignee.email,
           recipientName: assignee.name,
           title: `New Deliverable: "${savedTask.title}"`,
           message: `Assigned by ${creatorName} • Priority: ${savedTask.priority} • Scheduled: ${savedTask.scheduledDate}`,
-          type: 'TASK_ASSIGNED',
+          type: 'TASK_ASSIGNED' as const,
           taskId: savedTask.id,
           read: false,
           createdAt: new Date().toISOString(),
-        }).catch(err => console.debug('[InAppNotification Create Error]', err));
+        };
+        InAppNotificationModel.create(notifPayload)
+          .then((doc) => {
+            broadcastNotificationMutation({
+              action: 'CREATED',
+              recipientEmail: assignee.email,
+              notificationId: notifPayload.id,
+              notification: doc?.toObject ? doc.toObject() : notifPayload,
+            });
+          })
+          .catch(err => console.debug('[InAppNotification Create Error]', err));
       }
 
       const otherAssignees = activeAssigneesForAlerts.filter(a => a.email !== creatorEmail);
@@ -531,6 +541,7 @@ export async function PATCH(req: NextRequest) {
       taskTitle: (updated as any)?.title || id,
       task: updated,
     });
+    broadcastNotificationMutation({ action: 'REFRESH' });
 
     return NextResponse.json({ success: true, data: updated });
   } catch (err: unknown) {
@@ -558,7 +569,9 @@ export async function DELETE(req: NextRequest) {
         return NextResponse.json({ success: false, error: `Task '${singleId}' not found` }, { status: 404 });
       }
       globalDeletedTaskIds.add(singleId);
+      await InAppNotificationModel.deleteMany({ taskId: singleId }).catch(() => {});
       broadcastTaskMutation({ action: 'DELETED', taskId: singleId, taskTitle: (deleted as any)?.title || singleId });
+      broadcastNotificationMutation({ action: 'REFRESH' });
       return NextResponse.json({ success: true, message: `Task '${singleId}' permanently deleted` });
     }
 
