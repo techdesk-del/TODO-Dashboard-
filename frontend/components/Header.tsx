@@ -323,7 +323,7 @@ export const Header: React.FC = () => {
       return;
     }
     const isConfirmed = confirm(
-      'Are you sure you want to clear ALL deliverables from MongoDB Atlas and local memory?\n\nThis will reset the board to 0 tasks so you can test with fresh data.'
+      'Are you sure you want to permanently clear all deliverables?\n\nThis action cannot be undone.'
     );
     if (isConfirmed) {
       await clearAllTasks();
@@ -736,7 +736,7 @@ export const Header: React.FC = () => {
                             </div>
                           </div>
                           <div style={{ fontSize: '0.7rem', color: '#64748b', lineHeight: 1.3 }}>
-                            FC 11 (00:05 Rollover) & FC 13 (08:30 Digest) background schedulers
+                            Automated daily rollover (00:05) & morning digest (08:30) schedulers
                           </div>
                         </div>
 
@@ -898,7 +898,7 @@ export const Header: React.FC = () => {
                               </span>
                             </div>
                             <div style={{ fontSize: '0.7rem', color: '#991b1b', marginTop: '2px', lineHeight: 1.3 }}>
-                              Clear company tasks to test with fresh data (Founder only)
+                              Permanently clear all company tasks (Founder access only)
                             </div>
                           </div>
                         </button>

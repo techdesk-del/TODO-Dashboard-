@@ -159,7 +159,7 @@ export const Sidebar: React.FC = () => {
       return;
     }
     const isConfirmed = confirm(
-      'Are you sure you want to clear ALL deliverables from MongoDB Atlas and local memory?\n\nThis will reset the board to 0 tasks so you can test with fresh data.'
+      'Are you sure you want to permanently clear all deliverables?\n\nThis action cannot be undone.'
     );
     if (isConfirmed) {
       await clearAllTasks();
@@ -434,7 +434,7 @@ export const Sidebar: React.FC = () => {
               onClick={() => { setActiveView('audit_trail'); closeSidebar(); }}
             >
               <ShieldCheck size={16} />
-              <span>Immutable Audit Log</span>
+              <span>Audit Log</span>
             </button>
           )}
 
@@ -509,7 +509,7 @@ export const Sidebar: React.FC = () => {
               className="btn-secondary"
               style={{ width: '100%', justifyContent: 'center', fontSize: '0.72rem', color: '#dc2626', borderColor: '#fca5a5', background: '#fef2f2', gap: '6px' }}
               onClick={handleClearData}
-              title="Clear all tasks from MongoDB to start with fresh data (Founder Sukh Sagar ji Only)"
+              title="Permanently clear all tasks (Founder access only)"
             >
               <Trash2 size={13} color="#dc2626" />
               <span>Clear All Data ({tasks.length})</span>

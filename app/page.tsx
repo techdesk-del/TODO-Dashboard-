@@ -446,7 +446,7 @@ export default function Home() {
                         ? `Real-Time Pending Queue • ${overdueTasks.length} Unfinished Overdue Deliverable${overdueTasks.length === 1 ? '' : 's'}${totalPages > 1 ? ` • Page ${safeCurrentPage} of ${totalPages}` : ''}`
                         : isCeo
                           ? (viewScope === 'all'
-                            ? `Worldwide Real-Time Ledger • ${visibleTasks.length} Total Deliverables Across All Employees${totalPages > 1 ? ` • Page ${safeCurrentPage} of ${totalPages}` : ''}`
+                            ? `Live Company Overview • ${visibleTasks.length} Total Deliverables${totalPages > 1 ? ` • Page ${safeCurrentPage} of ${totalPages}` : ''}`
                             : `Filtered from Calendar • ${dateTasks.length} Tasks Scheduled for this Date${totalPages > 1 ? ` • Page ${safeCurrentPage} of ${totalPages}` : ''}`)
                           : (viewScope === 'all'
                             ? `Private Employee Workspace • Only displaying tasks created by or assigned to ${currentUser.name}${totalPages > 1 ? ` • Page ${safeCurrentPage} of ${totalPages}` : ''}`
@@ -510,33 +510,32 @@ export default function Home() {
                       </button>
                     )}
 
-                    {/* Flowchart 6: Add Task Button (Disabled & Hidden for CEO - Executive Monitor Mode) */}
-                    {!isCeoMonitoring && (
-                      <button
-                        type="button"
-                        onClick={() => setIsCreateTaskModalOpen(true)}
-                        style={{
-                          height: '32px',
-                          padding: '0 13px',
-                          fontSize: '0.74rem',
-                          fontWeight: 800,
-                          borderRadius: '8px',
-                          border: 'none',
-                          background: 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)',
-                          color: '#ffffff',
-                          cursor: 'pointer',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '5px',
-                          boxShadow: '0 1px 3px rgba(37,99,235,0.25)',
-                          whiteSpace: 'nowrap',
-                          flexShrink: 0
-                        }}
-                      >
-                        <Plus size={14} strokeWidth={2.75} />
-                        <span>Add Task</span>
-                      </button>
-                    )}
+                    {/* Add / Assign Task Button (CEO assigns to employees; staff creates/assigns tasks) */}
+                    <button
+                      type="button"
+                      onClick={() => setIsCreateTaskModalOpen(true)}
+                      style={{
+                        height: '32px',
+                        padding: '0 13px',
+                        fontSize: '0.74rem',
+                        fontWeight: 800,
+                        borderRadius: '8px',
+                        border: 'none',
+                        background: 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)',
+                        color: '#ffffff',
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '5px',
+                        boxShadow: '0 1px 3px rgba(37,99,235,0.25)',
+                        whiteSpace: 'nowrap',
+                        flexShrink: 0
+                      }}
+                      title={isCeoMonitoring ? 'Assign a new deliverable to one or more employees' : 'Create a new task'}
+                    >
+                      <Plus size={14} strokeWidth={2.75} />
+                      <span>{isCeoMonitoring ? 'Assign Task' : 'Add Task'}</span>
+                    </button>
                   </div>
                 </div>
 

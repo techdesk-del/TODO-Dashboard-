@@ -149,16 +149,8 @@ export async function POST(req: NextRequest) {
     const rawBody = await req.json().catch(() => ({}));
     const body = sanitizeInput(rawBody);
 
-    // If caller is authenticated as Founder, prevent direct task creation per governance
-    if (authUser?.isFounder) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: 'Founder executive account is reserved for deliverable monitoring & governance. Direct task creation is disabled for this role.',
-        },
-        { status: 403 }
-      );
-    }
+    // Founder / CEO can assign tasks directly to other employees (never self-assigned)
+    const isFounderCaller = Boolean(authUser?.isFounder);
 
     const todayStr = new Date().toISOString().slice(0, 10);
 
@@ -190,7 +182,15 @@ export async function POST(req: NextRequest) {
       const taskId = itemBody.id || `task-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
       const initialStatus = itemBody.status || 'In Progress';
 
-      const normalizedAssignees = itemBody.assignees.map((a: any) => ({
+      const rawAssignees = Array.isArray(itemBody.assignees) ? itemBody.assignees : [];
+      const filteredAssignees = isFounderCaller
+        ? rawAssignees.filter((a: any) => !isStrictCeo(a))
+        : rawAssignees;
+      if (filteredAssignees.length === 0) {
+        return { error: 'Please select at least one employee to assign this task.', missingFields: ['assignees'], isPastDue, status: 400 as const };
+      }
+
+      const normalizedAssignees = filteredAssignees.map((a: any) => ({
         id: a.id || `mem-${Math.random().toString(36).slice(2, 7)}`,
         name: a.name || 'Team Member',
         avatar: a.avatar || (a.name ? a.name.slice(0, 2).toUpperCase() : 'TM'),

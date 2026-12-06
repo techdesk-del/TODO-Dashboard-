@@ -69,7 +69,8 @@ export const CeoPortal: React.FC = () => {
     rejectTaskByCeo,
     currentUser,
     setBannerNotification,
-    refreshFromDB
+    refreshFromDB,
+    setIsCreateTaskModalOpen
   } = useApp();
 
   const isCeo = isCeoUser(currentUser);
@@ -310,7 +311,7 @@ export const CeoPortal: React.FC = () => {
     try {
       await refreshFromDB();
       setBannerNotification({
-        message: 'Executive Ledger synchronized with MongoDB Atlas in real-time.',
+        message: 'All deliverables synchronized in real time.',
         badge: 'SYNC COMPLETE'
       });
     } finally {
@@ -431,6 +432,30 @@ export const CeoPortal: React.FC = () => {
           >
             <RotateCcw size={13} className={isRefreshing ? 'spin-animation' : ''} />
             <span>Sync</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIsCreateTaskModalOpen(true)}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px',
+              padding: '7px 14px',
+              background: 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)',
+              color: '#ffffff',
+              border: 'none',
+              borderRadius: '8px',
+              fontSize: '0.76rem',
+              fontWeight: 700,
+              cursor: 'pointer',
+              boxShadow: '0 2px 4px rgba(37, 99, 235, 0.25)',
+              transition: 'all 0.15s ease'
+            }}
+            title="Assign a new deliverable to one or more employees"
+          >
+            <UserPlus size={14} />
+            <span>Assign Task</span>
           </button>
 
           <button
@@ -1895,7 +1920,7 @@ export const CeoPortal: React.FC = () => {
                       <span>Past Due / Delay Justification</span>
                     </div>
                     <div style={{ fontSize: '0.76rem', color: '#881337', marginTop: '2px', lineHeight: 1.4 }}>
-                      {inspectingTask.delayReason || inspectingTask.pastDueReason || 'Deliverable is past due. Staff justification required under Governance Policy FC 21.'}
+                      {inspectingTask.delayReason || inspectingTask.pastDueReason || 'Deliverable is past due. Delay justification is required from the assignee.'}
                     </div>
                   </div>
                   <button
@@ -2342,7 +2367,7 @@ export const CeoPortal: React.FC = () => {
           >
             <div className="stream-modal-header">
               <h3 style={{ fontSize: '1rem', fontWeight: 700, color: '#1e40af', margin: 0 }}>
-                Reopen Completed Deliverable (FC 10)
+                Reopen Completed Deliverable
               </h3>
               <button type="button" className="calendar-nav-btn" onClick={() => setCeoReopenModal(null)}>
                 <X size={16} />

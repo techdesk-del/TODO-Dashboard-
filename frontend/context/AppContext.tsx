@@ -173,18 +173,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const viewingAuditForTaskId = canViewAuditTrail(currentUser) ? rawViewingAuditForTaskId : null;
   const [showMorningDigestModal, setShowMorningDigestModal] = useState(false);
-  const [isCreateTaskModalOpen, setRawIsCreateTaskModalOpen] = useState(false);
-
-  const setIsCreateTaskModalOpen = useCallback((open: boolean) => {
-    if (open && isStrictCeo(currentUser)) {
-      setBannerNotification({
-        message: 'Executive Monitoring Mode: Founder role oversees all staff deliverables across the company. Direct task creation is disabled for this role.',
-        badge: 'Executive Monitor'
-      });
-      return;
-    }
-    setRawIsCreateTaskModalOpen(open);
-  }, [currentUser]);
+  const [isCreateTaskModalOpen, setIsCreateTaskModalOpen] = useState(false);
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   const [dbStatus, setDbStatus] = useState<DBStatus>('connecting');
   const [inAppNotifications, setInAppNotifications] = useState<InAppNotification[]>([]);
@@ -1207,16 +1196,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const addTask = (newTaskData: Partial<Task>, skipApiSync: boolean = false): Task => {
-    // Executive role guard: CEO oversees all company tasks and does not create direct tasks
-    if (isStrictCeo(currentUser)) {
-      console.warn('[Security / Role Guard] CEO account is dedicated to deliverable monitoring & governance. Task creation is disabled.');
-      setBannerNotification({
-        message: 'Executive Monitoring Mode: Founder role oversees all staff deliverables across the company. Direct task creation is disabled for this role.',
-        badge: 'Executive Monitor'
-      });
-      return {} as Task;
-    }
-
     const createdDate = newTaskData.scheduledDate || selectedDate;
     const firstAssignee = newTaskData.assignees?.[0];
     const targetMember = firstAssignee || currentUser;

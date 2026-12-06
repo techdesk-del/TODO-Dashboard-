@@ -3340,7 +3340,7 @@ export const AdminHrPortal: React.FC = () => {
                 </span>
               </div>
               <p style={{ fontSize: '0.74rem', color: '#64748b', margin: '3px 0 0 0' }}>
-                Review self-registration requests from new staff. Approving a request generates official credentials and synchronizes immediately to MongoDB Atlas.
+                Review self-registration requests from new staff. Approving a request generates official login credentials immediately.
               </p>
             </div>
 
@@ -3358,7 +3358,7 @@ export const AdminHrPortal: React.FC = () => {
                   fontSize: '0.74rem',
                   fontWeight: 700
                 }}
-                title="Fetch latest pending requests from MongoDB Atlas"
+                title="Refresh pending registration requests"
               >
                 <RefreshCw size={13} className={isFetchingRequests ? 'spin' : ''} />
                 <span>{isFetchingRequests ? 'Syncing...' : 'Refresh Queue'}</span>
@@ -3551,7 +3551,7 @@ export const AdminHrPortal: React.FC = () => {
                 No Pending Applicant Approvals
               </div>
               <div style={{ fontSize: '0.78rem', color: '#64748b', maxWidth: '420px', lineHeight: 1.45 }}>
-                All staff accounts are currently verified, provisioned, and active in MongoDB Atlas. When new employees submit registration requests, they will appear here for HR review.
+                All staff accounts are verified and active. New employee registration requests will appear here for HR review.
               </div>
             </div>
           )}
@@ -3580,7 +3580,7 @@ export const AdminHrPortal: React.FC = () => {
                   Account Deactivation & Mandatory Handover
                 </h3>
                 <span style={{ fontSize: '0.65rem', fontWeight: 700, color: '#64748b', background: '#f1f5f9', padding: '2px 6px', borderRadius: '4px' }}>
-                  FC 18 Governance
+                  Offboarding Policy
                 </span>
               </div>
               <p style={{ fontSize: '0.76rem', color: '#64748b', margin: '0.2rem 0 0 0' }}>
@@ -3945,7 +3945,7 @@ export const AdminHrPortal: React.FC = () => {
                         {deactivationType === 'Long leave' ? (
                           <>I confirm that all <strong>{departingActiveTasks.length} task(s)</strong> will temporarily transfer to <strong>{successorMember?.name || 'Successor'}</strong> and <strong>{departingMember?.name || 'Employee'}</strong> will be marked <strong>On Leave</strong> until return date ({leaveEndDate || 'Indefinite'}).</>
                         ) : (
-                          <>I confirm that all <strong>{departingActiveTasks.length} task(s)</strong> will transfer to <strong>{successorMember?.name || 'Successor'}</strong> and <strong>{departingMember?.name || 'Departing Employee'}</strong>&apos;s login access will be deactivated in MongoDB Atlas.</>
+                          <>I confirm that all <strong>{departingActiveTasks.length} task(s)</strong> will transfer to <strong>{successorMember?.name || 'Successor'}</strong> and <strong>{departingMember?.name || 'Departing Employee'}</strong>&apos;s login access will be deactivated immediately.</>
                         )}
                       </span>
                     </label>
@@ -4175,13 +4175,13 @@ export const AdminHrPortal: React.FC = () => {
                   }}>
                     <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#334155', display: 'flex', alignItems: 'center', gap: '6px' }}>
                       <Shield size={14} color="#0284c7" />
-                      <span>FC 18 Deactivation & Security Governance Protocol</span>
+                      <span>Account Deactivation &amp; Handover Policy</span>
                     </div>
 
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', fontSize: '0.71rem', color: '#475569', marginTop: '2px' }}>
                       <div style={{ display: 'flex', alignItems: 'flex-start', gap: '6px' }}>
                         <CheckCircle2 size={13} color="#16a34a" style={{ flexShrink: 0, marginTop: '2px' }} />
-                        <span><strong>Immediate Access Revocation:</strong> Active sessions terminated & account locked in MongoDB Atlas.</span>
+                        <span><strong>Immediate Access Revocation:</strong> Active sessions terminated and account access revoked immediately.</span>
                       </div>
                       <div style={{ display: 'flex', alignItems: 'flex-start', gap: '6px' }}>
                         <CheckCircle2 size={13} color="#16a34a" style={{ flexShrink: 0, marginTop: '2px' }} />
@@ -4309,7 +4309,7 @@ export const AdminHrPortal: React.FC = () => {
                               gap: '3px',
                               transition: 'all 0.12s ease'
                             }}
-                            title={`Permanently delete ${m.name} from MongoDB`}
+                            title={`Permanently delete ${m.name}`}
                           >
                             <Trash2 size={11} />
                             Purge
@@ -4397,7 +4397,7 @@ export const AdminHrPortal: React.FC = () => {
             width: '100%',
             boxSizing: 'border-box'
           }}>
-            <strong>Automated Governance Rule:</strong> On all 8 official company holidays and every <strong>Sunday (Weekly Off)</strong>, the system automatically suppresses all morning reminder email dispatches, forward actions, and task delay alerts. No spam or confusion for employees during holidays.
+            <strong>Automated Holiday Policy:</strong> On all 8 official company holidays and every <strong>Sunday (Weekly Off)</strong>, the system automatically pauses morning reminder emails, task rollovers, and delay alerts to ensure uninterrupted time off for employees.
           </div>
 
           {/* Official Table */}

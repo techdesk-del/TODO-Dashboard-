@@ -294,10 +294,10 @@ export const EnterpriseExportModal: React.FC<EnterpriseExportModalProps> = ({
               />
               <div>
                 <div style={{ fontSize: '0.76rem', fontWeight: 700, color: '#581c87' }}>
-                  Include Sheet 3: Immutable Audit Trail Forensics ({auditLogs.length} Records)
+                  Include Sheet 3: Activity Audit Trail ({auditLogs.length} Records)
                 </div>
                 <div style={{ fontSize: '0.68rem', color: '#7e22ce' }}>
-                  Appends append-only compliance ledger with actor, IP, timestamp, and field mutation history.
+                  Includes activity log with user, timestamp, and change history.
                 </div>
               </div>
             </label>
@@ -316,9 +316,9 @@ export const EnterpriseExportModal: React.FC<EnterpriseExportModalProps> = ({
             <li><strong>Sheet 1:</strong> One row per assignee with individual status, progress, remarks &amp; department.</li>
             <li><strong>Sheet 2:</strong> One row per task with overall multi-assignee status, priority, and dates.</li>
             {includeAuditLogs && canViewAuditTrail(currentUser) && (
-              <li><strong>Sheet 3:</strong> Master Immutable Compliance Audit Trail.</li>
+              <li><strong>Sheet 3:</strong> Complete Activity Audit Trail.</li>
             )}
-            <li><strong>Security:</strong> All cells prefixed with &apos;=, +, -, @ sanitized against formula injection.</li>
+            <li><strong>Security:</strong> Spreadsheet formula-injection protection applied automatically.</li>
           </ul>
         </div>
 
