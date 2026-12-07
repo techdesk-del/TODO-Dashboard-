@@ -428,9 +428,9 @@ export default function Home() {
               )}
 
               {/* Tasks Heading & Scope Selector (All Dates vs Selected Date) */}
-              <div className="workspace-heading-row" style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem', width: '100%', paddingBottom: '0.5rem' }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem', width: '100%' }}>
-                  <div style={{ flex: '1 1 260px', minWidth: 0 }}>
+              <div className="workspace-heading-row">
+                <div className="workspace-top-row">
+                  <div className="workspace-title-block">
                     <div className="workspace-date-title" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
                       <CalendarDays size={18} color={viewScope === 'overdue' ? '#e11d48' : '#2563eb'} />
                       <span>
@@ -454,10 +454,11 @@ export default function Home() {
                     </div>
                   </div>
 
-                  {/* Top-Right Quick Actions (aligned flush with heading across all roles) */}
-                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap', flexShrink: 0, marginLeft: 'auto' }}>
+                  {/* Top-Right Quick Actions (aligned flush with heading on desktop, clean grid on mobile) */}
+                  <div className="workspace-quick-actions">
                     <button
                       type="button"
+                      className="workspace-action-btn"
                       onClick={() => setActiveView('company_dashboard')}
                       style={{
                         height: '32px',
@@ -469,6 +470,7 @@ export default function Home() {
                         cursor: 'pointer',
                         display: 'inline-flex',
                         alignItems: 'center',
+                        justifyContent: 'center',
                         gap: '5px',
                         whiteSpace: 'nowrap',
                         background: '#ffffff',
@@ -485,6 +487,7 @@ export default function Home() {
                     {completedCount > 0 && (
                       <button
                         type="button"
+                        className="workspace-action-btn"
                         onClick={() => setHideCompleted(prev => !prev)}
                         style={{
                           height: '32px',
@@ -497,6 +500,7 @@ export default function Home() {
                           color: hideCompleted ? '#475569' : '#2563eb',
                           display: 'inline-flex',
                           alignItems: 'center',
+                          justifyContent: 'center',
                           gap: '5px',
                           whiteSpace: 'nowrap',
                           cursor: 'pointer',
@@ -513,6 +517,7 @@ export default function Home() {
                     {/* Add / Assign Task Button (CEO assigns to employees; staff creates/assigns tasks) */}
                     <button
                       type="button"
+                      className="workspace-action-btn workspace-primary-action-btn"
                       onClick={() => setIsCreateTaskModalOpen(true)}
                       style={{
                         height: '32px',
@@ -526,6 +531,7 @@ export default function Home() {
                         cursor: 'pointer',
                         display: 'inline-flex',
                         alignItems: 'center',
+                        justifyContent: 'center',
                         gap: '5px',
                         boxShadow: '0 1px 3px rgba(37,99,235,0.25)',
                         whiteSpace: 'nowrap',
@@ -541,26 +547,9 @@ export default function Home() {
 
                 {/* Flowchart 6 View Partition Tabs & Scope Switcher */}
                 {isCeoMonitoring ? (
-                  <div style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: '0.65rem',
-                    flexWrap: 'wrap',
-                    width: '100%',
-                    padding: '4px 0',
-                    background: 'transparent',
-                    boxSizing: 'border-box'
-                  }}>
+                  <div className="workspace-filter-bar">
                     {/* Left: Clean Date Tabs (All Tasks | Today | Tomorrow) */}
-                    <div style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '6px',
-                      background: 'transparent',
-                      padding: 0,
-                      flexWrap: 'wrap'
-                    }}>
+                    <div className="workspace-pill-group">
                       <button
                         type="button"
                         onClick={() => {
@@ -679,34 +668,15 @@ export default function Home() {
                       )}
                     </div>
 
-                    {/* Right: Staff Filter (aligned flush right on the same row) */}
-                    <div style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '8px',
-                      marginLeft: 'auto'
-                    }}>
-                      <span style={{ fontSize: '0.74rem', fontWeight: 700, color: '#475569', whiteSpace: 'nowrap' }}>
+                    {/* Right: Staff Filter (aligned flush right on desktop, full-width on mobile) */}
+                    <div className="workspace-staff-filter">
+                      <span style={{ fontSize: '0.74rem', fontWeight: 700, color: '#475569', whiteSpace: 'nowrap', flexShrink: 0 }}>
                         Staff Filter:
                       </span>
                       <select
+                        className="workspace-staff-select"
                         value={ceoEmployeeFilter}
                         onChange={(e) => setCeoEmployeeFilter(e.target.value)}
-                        style={{
-                          height: '34px',
-                          padding: '0 10px',
-                          fontSize: '0.75rem',
-                          fontWeight: 700,
-                          borderRadius: '8px',
-                          border: '1px solid #cbd5e1',
-                          background: '#ffffff',
-                          color: '#0f172a',
-                          cursor: 'pointer',
-                          outline: 'none',
-                          minWidth: '210px',
-                          maxWidth: '260px',
-                          boxShadow: '0 1px 2px rgba(15, 23, 42, 0.04)'
-                        }}
                         title="Select an employee to isolate and monitor their corporate deliverables"
                       >
                         <option value="ALL">All Monitored Staff ({tasks.filter(t => t.status !== 'Cancelled').length})</option>
@@ -719,18 +689,8 @@ export default function Home() {
                     </div>
                   </div>
                 ) : (
-                  <div style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: '0.5rem',
-                    flexWrap: 'wrap',
-                    width: '100%',
-                    maxWidth: '100%',
-                    boxSizing: 'border-box',
-                    padding: '2px 0'
-                  }}>
-                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                  <div className="workspace-filter-bar">
+                    <div className="workspace-pill-group">
                       <button
                         type="button"
                         onClick={() => setAssigneeFilter('all')}
@@ -802,7 +762,7 @@ export default function Home() {
                       </button>
                     </div>
 
-                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexShrink: 0, marginLeft: 'auto' }}>
+                    <div className="workspace-pill-group workspace-scope-pills">
                       <button
                         type="button"
                         onClick={() => {

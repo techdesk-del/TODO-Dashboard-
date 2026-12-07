@@ -658,31 +658,34 @@ const projectOptions = React.useMemo(() => {
       >
         {/* Header */}
         <div style={{
-          padding: '1.25rem 1.75rem',
+          padding: 'clamp(0.85rem, 3vw, 1.25rem) clamp(1rem, 4vw, 1.75rem)',
           borderBottom: '1px solid #e2e8f0',
           display: 'flex',
-          alignItems: 'center',
+          alignItems: 'flex-start',
           justifyContent: 'space-between',
+          gap: '0.75rem',
           background: 'linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%)',
         }}>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-              <h2 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 800, color: '#0f172a' }}>
-                Add New Deliverable
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+              <h2 style={{ margin: 0, fontSize: 'clamp(1.05rem, 4vw, 1.25rem)', fontWeight: 800, color: '#0f172a', lineHeight: 1.25 }}>
+                {isCeoAssigner ? 'Assign New Deliverable' : 'Add New Deliverable'}
               </h2>
               <span style={{
                 background: '#e0e7ff',
                 color: '#3730a3',
-                fontSize: '0.7rem',
+                fontSize: '0.68rem',
                 fontWeight: 700,
                 padding: '2px 8px',
                 borderRadius: '9999px',
-                border: '1px solid #c7d2fe'
+                border: '1px solid #c7d2fe',
+                whiteSpace: 'nowrap',
+                flexShrink: 0
               }}>
                 Initial: In Progress
               </span>
             </div>
-            <p style={{ margin: '3px 0 0', fontSize: '0.8rem', color: '#64748b' }}>
+            <p style={{ margin: '4px 0 0', fontSize: '0.78rem', color: '#64748b', lineHeight: 1.35 }}>
               Logged in as <strong>{currentUser.name}</strong>
               {isCeoAssigner
                 ? (currentUser.designation ? ` (${currentUser.designation})` : '')
@@ -703,6 +706,7 @@ const projectOptions = React.useMemo(() => {
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
+              flexShrink: 0,
               transition: 'background 0.15s',
             }}
             aria-label="Close modal"
@@ -767,8 +771,8 @@ const projectOptions = React.useMemo(() => {
             </label>
             <div style={{
               display: 'grid',
-              gridTemplateColumns: '1fr 1fr',
-              gap: '0.75rem',
+              gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+              gap: '0.45rem',
               background: '#f8fafc',
               padding: '4px',
               borderRadius: '10px',
@@ -784,21 +788,23 @@ const projectOptions = React.useMemo(() => {
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  gap: '0.5rem',
-                  padding: '8px 12px',
+                  gap: '0.4rem',
+                  padding: '8px 10px',
                   borderRadius: '8px',
                   border: 'none',
-                  fontSize: '0.85rem',
+                  fontSize: 'clamp(0.74rem, 2.8vw, 0.84rem)',
                   fontWeight: 700,
                   cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                  minWidth: 0,
                   background: inputMethod === 'Speak' ? '#2563eb' : 'transparent',
                   color: inputMethod === 'Speak' ? '#ffffff' : '#64748b',
                   boxShadow: inputMethod === 'Speak' ? '0 2px 4px rgba(37,99,235,0.2)' : 'none',
                   transition: 'all 0.15s ease'
                 }}
               >
-                <Mic size={16} />
-                Speak (Speech to Text)
+                <Mic size={15} style={{ flexShrink: 0 }} />
+                <span>Voice Input</span>
               </button>
 
               <button
@@ -811,21 +817,23 @@ const projectOptions = React.useMemo(() => {
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  gap: '0.5rem',
-                  padding: '8px 12px',
+                  gap: '0.4rem',
+                  padding: '8px 10px',
                   borderRadius: '8px',
                   border: 'none',
-                  fontSize: '0.85rem',
+                  fontSize: 'clamp(0.74rem, 2.8vw, 0.84rem)',
                   fontWeight: 700,
                   cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                  minWidth: 0,
                   background: inputMethod === 'Type' ? '#2563eb' : 'transparent',
                   color: inputMethod === 'Type' ? '#ffffff' : '#64748b',
                   boxShadow: inputMethod === 'Type' ? '0 2px 4px rgba(37,99,235,0.2)' : 'none',
                   transition: 'all 0.15s ease'
                 }}
               >
-                <Keyboard size={16} />
-                Type (Keyboard Input)
+                <Keyboard size={15} style={{ flexShrink: 0 }} />
+                <span>Manual Type</span>
               </button>
             </div>
 
@@ -1309,7 +1317,7 @@ const projectOptions = React.useMemo(() => {
             {!isCeoAssigner && (
               <div style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(3, 1fr)',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))',
                 gap: '0.5rem',
                 marginBottom: '0.75rem'
               }}>
@@ -1396,11 +1404,11 @@ const projectOptions = React.useMemo(() => {
                   Select Team Members:
                 </div>
                 <div style={{
-                  maxHeight: '140px',
+                  maxHeight: '215px',
                   overflowY: 'auto',
                   display: 'flex',
                   flexDirection: 'column',
-                  gap: '0.4rem'
+                  gap: '0.45rem'
                 }}>
                   {activeMembers
                     .filter(m => m.id !== currentUser.id && !isStrictCeo(m))
@@ -1419,19 +1427,31 @@ const projectOptions = React.useMemo(() => {
                             style={{
                               display: 'flex',
                               alignItems: 'center',
-                              gap: '0.6rem',
-                              padding: '6px 10px',
-                              borderRadius: '6px',
+                              gap: '0.65rem',
+                              padding: '8px 10px',
+                              borderRadius: '8px',
                               background: isSelected ? '#dbeafe' : '#ffffff',
                               border: isSelected ? '1px solid #93c5fd' : '1px solid #e2e8f0',
                               cursor: 'pointer',
                               fontSize: '0.8rem',
-                              transition: 'all 0.12s ease'
+                              transition: 'all 0.12s ease',
+                              width: '100%',
+                              boxSizing: 'border-box',
+                              minWidth: 0
                             }}
                           >
                             <input
                               type="checkbox"
                               checked={isSelected}
+                              style={{
+                                width: '16px',
+                                height: '16px',
+                                minWidth: '16px',
+                                flexShrink: 0,
+                                margin: 0,
+                                accentColor: '#2563eb',
+                                cursor: 'pointer'
+                              }}
                               onChange={(e) => {
                                   const checked = e.target.checked;
                                   const nextIds = checked
@@ -1461,28 +1481,53 @@ const projectOptions = React.useMemo(() => {
                               }
                         />
                             <span style={{
-                              width: '24px',
-                              height: '24px',
+                              width: '32px',
+                              height: '32px',
+                              minWidth: '32px',
+                              minHeight: '32px',
+                              flexShrink: 0,
                               borderRadius: '50%',
-                              background: '#2563eb',
+                              background: 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)',
                               color: '#ffffff',
                               display: 'flex',
                               alignItems: 'center',
                               justifyContent: 'center',
-                              fontSize: '0.65rem',
+                              fontSize: '0.72rem',
                               fontWeight: 700,
+                              letterSpacing: '0.02em',
                               overflow: 'hidden'
                             }}>
                               {member.avatar?.startsWith('/') || member.avatar?.startsWith('http') ? (
-                                <img src={member.avatar} alt={member.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                                <img src={member.avatar} alt={member.name} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
                               ) : (
                                 member.avatar || member.name.slice(0, 2).toUpperCase()
                               )}
                             </span>
-                            <span style={{ fontWeight: 600, color: '#1e293b' }}>{member.name}</span>
-                            <span style={{ color: '#64748b', fontSize: '0.72rem' }}>
-                              ({member.designation} • {member.department})
-                            </span>
+                            <div style={{
+                              display: 'flex',
+                              flexDirection: 'column',
+                              minWidth: 0,
+                              flex: 1,
+                              gap: '1px'
+                            }}>
+                              <span style={{
+                                fontWeight: 700,
+                                color: '#0f172a',
+                                fontSize: '0.82rem',
+                                lineHeight: 1.25,
+                                wordBreak: 'break-word'
+                              }}>
+                                {member.name}
+                              </span>
+                              <span style={{
+                                color: '#64748b',
+                                fontSize: '0.71rem',
+                                lineHeight: 1.25,
+                                wordBreak: 'break-word'
+                              }}>
+                                {member.designation}{member.department ? ` • ${member.department}` : ''}
+                              </span>
+                            </div>
                           </label>
                         );
                       })
