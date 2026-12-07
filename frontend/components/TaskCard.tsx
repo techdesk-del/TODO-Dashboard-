@@ -1563,30 +1563,30 @@ export const TaskCard: React.FC<TaskCardProps> = ({ task, index }) => {
           <div className="stream-modal-card" style={{ maxWidth: '480px' }} onClick={e => e.stopPropagation()}>
             <div className="stream-modal-header">
               <h3 style={{ fontSize: '1rem', fontWeight: 700, color: '#92400e' }}>
-                Put Task On Hold (Governance Rule)
+                Put Task On Hold
               </h3>
               <button className="calendar-nav-btn" onClick={() => setShowHoldModal(false)}><X size={16} /></button>
             </div>
-            <p style={{ fontSize: '0.78rem', color: '#64748b' }}>
-              As per UrbanGaon governance, tasks cannot be paused without a documented business justification for executive oversight.
-            </p>
-            <form onSubmit={handleConfirmHold} style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-              <div className="form-field-group">
-                <label className="form-field-label">Mandatory Hold Explanation</label>
-                <textarea
-                  className="form-input"
-                  rows={3}
-                  required
-                  placeholder="Explain why this deliverable is on hold (e.g. Awaiting client API keys)..."
-                  value={holdReasonInput}
-                  onChange={e => setHoldReasonInput(e.target.value)}
-                />
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
-                <button type="button" className="btn-secondary" onClick={() => setShowHoldModal(false)}>Cancel</button>
-                <button type="submit" className="btn-primary" style={{ background: '#d97706' }}>Confirm Hold</button>
-              </div>
-            </form>
+              <p style={{ fontSize: '0.8rem', color: '#64748b' }}>
+                Please share a brief reason for putting this task on hold. Your reporting manager will be notified automatically.
+              </p>
+              <form onSubmit={handleConfirmHold} style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                <div className="form-field-group">
+                  <label className="form-field-label">Reason for Hold</label>
+                  <textarea
+                    className="form-input"
+                    rows={3}
+                    required
+                    placeholder="Enter reason (e.g., Waiting for client approval or vendor update)..."
+                    value={holdReasonInput}
+                    onChange={e => setHoldReasonInput(e.target.value)}
+                  />
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
+                  <button type="button" className="btn-secondary" onClick={() => setShowHoldModal(false)}>Cancel</button>
+                  <button type="submit" className="btn-primary" style={{ background: '#d97706' }}>Confirm Hold</button>
+                </div>
+              </form>
           </div>
         </div>
       )}
