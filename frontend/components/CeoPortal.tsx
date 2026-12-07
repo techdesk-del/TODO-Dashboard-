@@ -232,17 +232,14 @@ export const CeoPortal: React.FC = () => {
     });
   }, [uncancelledTasks, activeMember]);
 
-  const displayedTasks = useMemo(() => {
-    return memberFilteredTasks.filter(task => {
-      // Status filter
-      if (statusFilter !== 'ALL') {
-        if (statusFilter === 'Review') {
-          if (task.status !== 'Review' && !task.pendingCeoApproval) return false;
-        } else if (task.status !== statusFilter) {
-          return false;
-        }
-      }
+  // Real-time live DB sync on mount so status tab numbers are always fresh
+  useEffect(() => {
+    void refreshFromDB();
+  }, [refreshFromDB]);
 
+  // Base tasks filtered by member, department/cluster, and search (used for real-time status tab counts)
+  const baseFilteredTasks = useMemo(() => {
+    return memberFilteredTasks.filter(task => {
       // Department filter
       if (departmentFilter !== 'ALL' && getCanonicalDepartment(task.department || '') !== departmentFilter) {
         return false;
@@ -263,13 +260,39 @@ export const CeoPortal: React.FC = () => {
       }
 
       return true;
+    });
+  }, [memberFilteredTasks, departmentFilter, searchQuery]);
+
+  // Exact real-time counts for all 6 status tabs (1-to-1 synced with displayedTasks)
+  const statusTabCounts = useMemo(() => ({
+    all: baseFilteredTasks.length,
+    review: baseFilteredTasks.filter(t => t.status === 'Review' || Boolean(t.pendingCeoApproval)).length,
+    inProgress: baseFilteredTasks.filter(t => t.status === 'In Progress').length,
+    notStarted: baseFilteredTasks.filter(t => t.status === 'Not Started').length,
+    done: baseFilteredTasks.filter(t => t.status === 'Done').length,
+    onHold: baseFilteredTasks.filter(t => t.status === 'On Hold' || t.status === 'Escalated').length,
+  }), [baseFilteredTasks]);
+
+  const displayedTasks = useMemo(() => {
+    return baseFilteredTasks.filter(task => {
+      // Status filter (exact 1-to-1 match with statusTabCounts)
+      if (statusFilter !== 'ALL') {
+        if (statusFilter === 'Review') {
+          if (task.status !== 'Review' && !task.pendingCeoApproval) return false;
+        } else if (statusFilter === 'On Hold') {
+          if (task.status !== 'On Hold' && task.status !== 'Escalated') return false;
+        } else if (task.status !== statusFilter) {
+          return false;
+        }
+      }
+      return true;
     }).slice().sort((a, b) => {
       const timeA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
       const timeB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
       if (timeA !== timeB) return timeA - timeB;
       return a.id.localeCompare(b.id);
     });
-  }, [memberFilteredTasks, statusFilter, departmentFilter, searchQuery]);
+  }, [baseFilteredTasks, statusFilter]);
 
   // Reset to page 1 when filters or search change
   useEffect(() => {
@@ -991,19 +1014,22 @@ export const CeoPortal: React.FC = () => {
           </span>
 
           {[
-            { id: 'ALL', label: 'All Tasks', count: memberFilteredTasks.length },
-            { id: 'Review', label: ' Awaiting Final Approval', count: memberFilteredTasks.filter(t => t.status === 'Review' || t.pendingCeoApproval).length },
-            { id: 'In Progress', label: 'In Progress', count: inProgressCount },
-            { id: 'Not Started', label: 'Queued', count: notStartedCount },
-            { id: 'Done', label: 'Completed', count: completedCount },
-            { id: 'On Hold', label: 'On Hold / Blockers', count: memberFilteredTasks.filter(t => t.status === 'On Hold' || t.status === 'Escalated').length }
+            { id: 'ALL', label: 'All Tasks', count: statusTabCounts.all },
+            { id: 'Review', label: 'Awaiting Final Approval', count: statusTabCounts.review },
+            { id: 'In Progress', label: 'In Progress', count: statusTabCounts.inProgress },
+            { id: 'Not Started', label: 'Queued', count: statusTabCounts.notStarted },
+            { id: 'Done', label: 'Completed', count: statusTabCounts.done },
+            { id: 'On Hold', label: 'On Hold / Blockers', count: statusTabCounts.onHold }
           ].map(tab => {
             const isActive = statusFilter === tab.id;
             return (
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => setStatusFilter(tab.id as any)}
+                onClick={() => {
+                  setStatusFilter(tab.id as any);
+                  void refreshFromDB();
+                }}
                 style={{
                   padding: '5px 10px',
                   borderRadius: '6px',
