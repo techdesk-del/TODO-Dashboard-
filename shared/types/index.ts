@@ -113,6 +113,7 @@ export interface AuditLogEntry {
 export type NotificationEventType =
   | 'TASK_ASSIGNED'
   | 'TASK_COMPLETION_REQUESTED'
+  | 'TASK_ON_HOLD'
   | 'TASK_ESCALATED'
   | 'TASK_REOPENED'
   | 'TASK_CANCELLED'

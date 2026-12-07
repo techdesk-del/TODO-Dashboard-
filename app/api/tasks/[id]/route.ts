@@ -10,6 +10,8 @@ import { TaskModel } from '@/models/Task';
 import { getTodayStr } from '@/shared/lib/dateUtils';
 import { AuditLogModel } from '@/models/AuditLog';
 import { InAppNotificationModel } from '@/models/InAppNotification';
+import { MemberModel } from '@/models/Member';
+import { dispatchNotificationFlow } from '@/lib/notificationDispatcher';
 import { broadcastTaskMutation, broadcastNotificationMutation, markTaskDeleted } from '@/lib/events';
 
 import { computeMultiAssigneeStatus } from '@/shared/lib/multiAssignee';
@@ -208,6 +210,95 @@ export async function PATCH(req: NextRequest, ctx: RouteContext) {
       deviceInfo: req.headers.get('user-agent') || 'Task Operations Engine',
       notes: auditNotesInput || `Updated deliverable under Multi-Assignee lifecycle. Status: ${updated.status}`,
     }).catch(err => console.debug('[API/tasks/[id] AuditLog]', err));
+
+    // Notify Reporting Manager(s) by email & in-app whenever a task (or assignee) is put On Hold
+    const prevAssignees = Array.isArray(existingTask.assignees) ? existingTask.assignees : [];
+    const nextAssignees = Array.isArray((updated as any).assignees) ? (updated as any).assignees : [];
+    const newlyHeldAssignees = nextAssignees.filter((nextA: any) => {
+      if (nextA?.status !== 'On Hold') return false;
+      const prevA = prevAssignees.find(
+        (p: any) =>
+          (p.id && nextA.id && p.id === nextA.id) ||
+          (p.email && nextA.email && String(p.email).toLowerCase() === String(nextA.email).toLowerCase())
+      );
+      return !prevA || prevA.status !== 'On Hold';
+    });
+    const taskJustPutOnHold = updated.status === 'On Hold' && existingTask.status !== 'On Hold';
+
+    if (taskJustPutOnHold || newlyHeldAssignees.length > 0) {
+      void (async () => {
+        try {
+          const allMembers = await MemberModel.find({}).lean().exec();
+          const managerRecipients = new Map<string, { email: string; name: string }>();
+
+          const addReportingManagerFor = (empId?: string, empEmail?: string, empName?: string) => {
+            const cleanEmail = String(empEmail || '').toLowerCase().trim();
+            const cleanName = String(empName || '').toLowerCase().trim();
+            const memberDoc: any = allMembers.find(
+              (m: any) =>
+                (empId && m.id === empId) ||
+                (cleanEmail && m.email && String(m.email).toLowerCase().trim() === cleanEmail) ||
+                (cleanName && m.name && String(m.name).toLowerCase().trim() === cleanName)
+            );
+            if (!memberDoc) return;
+
+            let mgrDoc: any = null;
+            if (memberDoc.managerId) {
+              mgrDoc = allMembers.find((m: any) => m.id === memberDoc.managerId);
+            }
+            if (!mgrDoc && memberDoc.managerEmail) {
+              const mgrEmailLower = String(memberDoc.managerEmail).toLowerCase().trim();
+              mgrDoc = allMembers.find((m: any) => m.email && String(m.email).toLowerCase().trim() === mgrEmailLower);
+            }
+            if (!mgrDoc && memberDoc.manager) {
+              const mgrNameLower = String(memberDoc.manager).toLowerCase().trim();
+              mgrDoc = allMembers.find((m: any) => m.name && String(m.name).toLowerCase().trim() === mgrNameLower);
+            }
+
+            const resolvedMgrEmail = String(mgrDoc?.email || memberDoc.managerEmail || '').toLowerCase().trim();
+            const resolvedMgrName = String(mgrDoc?.name || memberDoc.manager || 'Reporting Manager').trim();
+            if (resolvedMgrEmail && resolvedMgrEmail.includes('@') && resolvedMgrEmail !== actorEmail) {
+              managerRecipients.set(resolvedMgrEmail, { email: resolvedMgrEmail, name: resolvedMgrName });
+            }
+          };
+
+          // 1. Reporting manager of the person who put the task On Hold
+          addReportingManagerFor(actorId, actorEmail, actorName);
+
+          // 2. Reporting manager(s) of newly held assignees (or all assignees if whole task put On Hold)
+          const relevantAssignees = newlyHeldAssignees.length > 0 ? newlyHeldAssignees : nextAssignees;
+          for (const a of relevantAssignees) {
+            addReportingManagerFor(a.id, a.email, a.name);
+          }
+
+          if (managerRecipients.size > 0) {
+            const holdReasonText =
+              String((updated as any).holdReason || body.holdReason || '').trim() ||
+              String(newlyHeldAssignees[0]?.remarks || '').trim() ||
+              'No reason provided';
+            const taskTitleStr = String((updated as any).title || id);
+
+            await dispatchNotificationFlow({
+              eventType: 'TASK_ON_HOLD',
+              recipients: Array.from(managerRecipients.values()),
+              title: `Task Put On Hold: "${taskTitleStr}"`,
+              message: `${actorName} put "${taskTitleStr}" on hold. Reason: "${holdReasonText}"`,
+              taskId: id,
+              taskTitle: taskTitleStr,
+              metadata: {
+                putOnHoldBy: actorName,
+                holdReason: holdReasonText,
+                department: (updated as any).department,
+                priority: (updated as any).priority,
+                scheduledDate: (updated as any).dueDate || (updated as any).scheduledDate,
+              },
+            });
+          }
+        } catch (err) {
+          console.warn('[API/tasks PATCH On-Hold Manager Notification] Error:', err);
+        }
+      })();
+    }
 
     // Broadcast instant real-time update to all connected devices worldwide
     broadcastTaskMutation({

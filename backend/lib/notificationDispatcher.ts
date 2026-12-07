@@ -28,6 +28,7 @@ import { findOfficialEmployeeByEmail } from '@/shared/lib/rosterData';
 import {
   sendTaskAssignedEmail,
   sendTaskCompletionRequestEmail,
+  sendTaskOnHoldEmail,
   sendTaskEscalatedEmail,
   sendTaskReopenedEmail,
   sendTaskCancelledEmail,
@@ -260,6 +261,20 @@ export async function dispatchNotificationFlow(
             });
             break;
           }
+
+          case 'TASK_ON_HOLD':
+            sendRes = await sendTaskOnHoldEmail({
+              managerEmail: recipient.email,
+              managerName: recipient.name,
+              taskTitle: event.taskTitle || event.title,
+              taskId: event.taskId || 'N/A',
+              putOnHoldBy: event.metadata?.putOnHoldBy || 'Team Member',
+              holdReason: event.metadata?.holdReason || event.message,
+              department: event.metadata?.department,
+              priority: event.metadata?.priority,
+              scheduledDate: event.metadata?.scheduledDate,
+            });
+            break;
 
           case 'TASK_ESCALATED':
             sendRes = await sendTaskEscalatedEmail({

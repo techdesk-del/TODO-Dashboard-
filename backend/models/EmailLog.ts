@@ -21,6 +21,7 @@ const EmailLogSchema = new Schema<EmailLog>(
       enum: [
         'TASK_ASSIGNED',
         'TASK_COMPLETION_REQUESTED',
+        'TASK_ON_HOLD',
         'TASK_ESCALATED',
         'TASK_REOPENED',
         'REASON_STATUS_CHANGED',

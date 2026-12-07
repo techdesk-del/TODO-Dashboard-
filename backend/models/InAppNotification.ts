@@ -19,6 +19,7 @@ const InAppNotificationSchema = new Schema<InAppNotification>(
       enum: [
         'TASK_ASSIGNED',
         'TASK_COMPLETION_REQUESTED',
+        'TASK_ON_HOLD',
         'TASK_ESCALATED',
         'TASK_REOPENED',
         'TASK_CANCELLED',

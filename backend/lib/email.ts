@@ -1516,6 +1516,69 @@ export async function sendHandoverNotificationToManagerEmail(opts: {
 }
 
 /**
+ * Task Put On Hold Alert to Reporting Manager
+ */
+export async function sendTaskOnHoldEmail(opts: {
+  managerEmail: string;
+  managerName: string;
+  taskTitle: string;
+  taskId: string;
+  putOnHoldBy: string;
+  holdReason: string;
+  department?: string;
+  priority?: string;
+  scheduledDate?: string;
+}): Promise<{ success: boolean }> {
+  try {
+    const { transporter } = await createEmailTransporter();
+    const from = process.env.EMAIL_FROM || '"UrbanGaon Tasks" <notifications@urbangaon.com>';
+    const taskDirectLink = opts.taskId && opts.taskId !== 'N/A'
+      ? `${PRODUCTION_WORKSPACE_URL}/?taskId=${encodeURIComponent(opts.taskId)}`
+      : PRODUCTION_WORKSPACE_URL;
+    const html = `<!DOCTYPE html>
+<html>
+<body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f8fafc; padding: 20px;">
+  <div style="max-width: 580px; margin: 0 auto; background: #ffffff; border-radius: 12px; border: 1.5px solid #fed7aa; overflow: hidden; box-shadow: 0 4px 16px rgba(15, 23, 42, 0.08);">
+    ${getEmailHeaderHtml('Task Status Alert | Deliverable Put On Hold', taskDirectLink)}
+    <div style="padding: 24px;">
+      <p style="margin-top: 0;">Dear <strong>${opts.managerName}</strong>,</p>
+      <p style="color: #475569;">A deliverable assigned within your reporting team has been placed <strong>On Hold</strong>.</p>
+      <div style="background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 14px; margin: 16px 0;">
+        <div><strong>Task:</strong> ${opts.taskTitle}</div>
+        <div style="margin-top: 6px;"><strong>Put On Hold By:</strong> ${opts.putOnHoldBy}</div>
+        <div style="margin-top: 6px;"><strong>Hold Reason:</strong> "${opts.holdReason || 'No reason specified'}"</div>
+        ${opts.department ? `<div style="margin-top: 6px;"><strong>Department:</strong> ${opts.department}</div>` : ''}
+        ${opts.priority ? `<div style="margin-top: 6px;"><strong>Priority:</strong> ${opts.priority}</div>` : ''}
+        ${opts.scheduledDate ? `<div style="margin-top: 6px;"><strong>Due Date:</strong> ${opts.scheduledDate}</div>` : ''}
+      </div>
+      <div style="text-align: center; margin: 24px 0 16px 0;">
+        <a href="${taskDirectLink}" target="_blank" style="display: inline-block; background: #d97706; color: #ffffff !important; padding: 12px 28px; border-radius: 6px; font-weight: 800; font-size: 14px; text-decoration: none;">
+          Open Workspace
+        </a>
+        <div style="margin-top: 8px; font-size: 11px; color: #64748b;">
+          Link: <a href="${taskDirectLink}" target="_blank" style="color: #2563eb;">${taskDirectLink}</a>
+        </div>
+      </div>
+      <p style="font-size: 12px; color: #64748b; margin-bottom: 0;">Please review the hold reason in your UrbanGaon workspace and guide your team if intervention is needed.</p>
+    </div>
+  </div>
+</body>
+</html>`;
+    await transporter.sendMail({
+      from,
+      to: opts.managerEmail,
+      subject: `Task Put On Hold by ${opts.putOnHoldBy}: "${opts.taskTitle}"`,
+      html,
+      attachments: getEmailLogoAttachments(),
+    });
+    return { success: true };
+  } catch (err) {
+    console.warn('[On Hold Email] Error:', err);
+    return { success: false };
+  }
+}
+
+/**
  * Flowchart 20 Event 2: Task Escalated Alert to Senior & Manager
  */
 export async function sendTaskEscalatedEmail(opts: {
