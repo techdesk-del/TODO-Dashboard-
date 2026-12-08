@@ -1474,44 +1474,50 @@ export const TaskCard: React.FC<TaskCardProps> = ({ task, index }) => {
                         </div>
 
                         <div className="assignee-actions-col" style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexShrink: 0, marginLeft: 'auto' }}>
-                          {/* Assignee individual status updater (Flowchart 8 Step 5) */}
-                          {canManageThisAssignee ? (
-                            <select
-                              className="assignee-status-select"
-                              value={a.status || 'Not Started'}
-                              onChange={(e) => {
-                                const newStat = e.target.value as TaskStatus;
-                                if (newStat === 'Done') {
-                                  confetti({ particleCount: 40, spread: 50, origin: { y: 0.7 } });
-                                }
-                                updateAssigneeStatus(task.id, a.id, newStat);
-                              }}
-                              style={{
-                                background: a.status === 'Done' ? '#f0fdf4' : a.status === 'On Hold' ? '#fefce8' : a.status === 'Escalated' ? '#fef2f2' : '#ffffff',
-                                color: a.status === 'Done' ? '#15803d' : a.status === 'On Hold' ? '#854d0e' : a.status === 'Escalated' ? '#b91c1c' : '#1e293b',
-                                borderColor: a.status === 'Done' ? '#86efac' : a.status === 'On Hold' ? '#fde047' : a.status === 'Escalated' ? '#fca5a5' : '#cbd5e1'
-                              }}
-                              title="Update individual assignee status"
-                            >
-                              <option value="Not Started">Not Started</option>
-                              <option value="In Progress">In Progress</option>
-                              <option value="Done">Done</option>
-                              <option value="On Hold">On Hold</option>
-                              <option value="Escalated">Escalated</option>
-                              <option value="Cancelled">Cancelled</option>
-                            </select>
-                          ) : (
-                            <span style={{
-                              fontSize: '0.7rem',
-                              fontWeight: 700,
-                              padding: '3px 8px',
-                              borderRadius: '4px',
-                              background: a.status === 'Done' ? '#dcfce7' : '#f1f5f9',
-                              color: a.status === 'Done' ? '#15803d' : '#475569'
-                            }}>
-                              {a.status || 'Not Started'}
-                            </span>
-                          )}
+                          {/* Assignee individual status updater (synced in real time with task-level On Hold) */}
+                          {(() => {
+                            const effectiveAssigneeStatus: TaskStatus =
+                              task.status === 'On Hold' && a.status !== 'Done' && a.status !== 'Cancelled'
+                                ? 'On Hold'
+                                : (a.status || 'Not Started');
+                            return canManageThisAssignee ? (
+                              <select
+                                className="assignee-status-select"
+                                value={effectiveAssigneeStatus}
+                                onChange={(e) => {
+                                  const newStat = e.target.value as TaskStatus;
+                                  if (newStat === 'Done') {
+                                    confetti({ particleCount: 40, spread: 50, origin: { y: 0.7 } });
+                                  }
+                                  updateAssigneeStatus(task.id, a.id, newStat);
+                                }}
+                                style={{
+                                  background: effectiveAssigneeStatus === 'Done' ? '#f0fdf4' : effectiveAssigneeStatus === 'On Hold' ? '#fefce8' : effectiveAssigneeStatus === 'Escalated' ? '#fef2f2' : '#ffffff',
+                                  color: effectiveAssigneeStatus === 'Done' ? '#15803d' : effectiveAssigneeStatus === 'On Hold' ? '#854d0e' : effectiveAssigneeStatus === 'Escalated' ? '#b91c1c' : '#1e293b',
+                                  borderColor: effectiveAssigneeStatus === 'Done' ? '#86efac' : effectiveAssigneeStatus === 'On Hold' ? '#fde047' : effectiveAssigneeStatus === 'Escalated' ? '#fca5a5' : '#cbd5e1'
+                                }}
+                                title="Update individual assignee status"
+                              >
+                                <option value="Not Started">Not Started</option>
+                                <option value="In Progress">In Progress</option>
+                                <option value="Done">Done</option>
+                                <option value="On Hold">On Hold</option>
+                                <option value="Escalated">Escalated</option>
+                                <option value="Cancelled">Cancelled</option>
+                              </select>
+                            ) : (
+                              <span style={{
+                                fontSize: '0.7rem',
+                                fontWeight: 700,
+                                padding: '3px 8px',
+                                borderRadius: '4px',
+                                background: effectiveAssigneeStatus === 'Done' ? '#dcfce7' : effectiveAssigneeStatus === 'On Hold' ? '#fefce8' : '#f1f5f9',
+                                color: effectiveAssigneeStatus === 'Done' ? '#15803d' : effectiveAssigneeStatus === 'On Hold' ? '#854d0e' : '#475569'
+                              }}>
+                                {effectiveAssigneeStatus}
+                              </span>
+                            );
+                          })()}
 
                           {/* Flowchart 8 Step 12: Assignee left or resigned? Creator/Admin reassign or close */}
                           {isCreatorOrAdmin && a.status !== 'Done' && (
@@ -1567,26 +1573,26 @@ export const TaskCard: React.FC<TaskCardProps> = ({ task, index }) => {
               </h3>
               <button className="calendar-nav-btn" onClick={() => setShowHoldModal(false)}><X size={16} /></button>
             </div>
-              <p style={{ fontSize: '0.8rem', color: '#64748b' }}>
-                Please share a brief reason for putting this task on hold. Your reporting manager will be notified automatically.
-              </p>
-              <form onSubmit={handleConfirmHold} style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-                <div className="form-field-group">
-                  <label className="form-field-label">Reason for Hold</label>
-                  <textarea
-                    className="form-input"
-                    rows={3}
-                    required
-                    placeholder="Enter reason (e.g., Waiting for client approval or vendor update)..."
-                    value={holdReasonInput}
-                    onChange={e => setHoldReasonInput(e.target.value)}
-                  />
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
-                  <button type="button" className="btn-secondary" onClick={() => setShowHoldModal(false)}>Cancel</button>
-                  <button type="submit" className="btn-primary" style={{ background: '#d97706' }}>Confirm Hold</button>
-                </div>
-              </form>
+            <p style={{ fontSize: '0.8rem', color: '#64748b' }}>
+              Please share a brief reason for putting this task on hold. Your reporting manager will be notified automatically.
+            </p>
+            <form onSubmit={handleConfirmHold} style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+              <div className="form-field-group">
+                <label className="form-field-label">Reason for Hold</label>
+                <textarea
+                  className="form-input"
+                  rows={3}
+                  required
+                  placeholder="Enter reason (e.g., Waiting for client approval or vendor update)..."
+                  value={holdReasonInput}
+                  onChange={e => setHoldReasonInput(e.target.value)}
+                />
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
+                <button type="button" className="btn-secondary" onClick={() => setShowHoldModal(false)}>Cancel</button>
+                <button type="submit" className="btn-primary" style={{ background: '#d97706' }}>Confirm Hold</button>
+              </div>
+            </form>
           </div>
         </div>
       )}

@@ -80,14 +80,33 @@ export async function PATCH(req: NextRequest, ctx: RouteContext) {
 
     // Flowchart 8: Multi-Assignee Overall Status & Progress calculation
     const hasAssignees = (body.assignees && Array.isArray(body.assignees)) || (existingTask.assignees && existingTask.assignees.length > 0);
+    if (body.status === 'On Hold' && !body.assignees && existingTask.assignees && Array.isArray(existingTask.assignees)) {
+      body.assignees = existingTask.assignees.map((a: any) =>
+        a.status !== 'Done' && a.status !== 'Cancelled' ? { ...a, status: 'On Hold' } : a
+      );
+      body.pendingCeoApproval = false;
+    } else if (
+      body.status &&
+      body.status !== 'On Hold' &&
+      existingTask.status === 'On Hold'
+    ) {
+      if (body.holdReason === undefined) {
+        body.holdReason = '';
+      }
+      if (!body.assignees && existingTask.assignees && Array.isArray(existingTask.assignees)) {
+        body.assignees = existingTask.assignees.map((a: any) =>
+          a.status === 'On Hold' ? { ...a, status: body.status } : a
+        );
+      }
+    }
     if ((body.status === 'In Progress' || body.status === 'Not Started') && !body.assignees && existingTask.assignees && Array.isArray(existingTask.assignees)) {
       body.assignees = existingTask.assignees.map((a: any) =>
-        a.status === 'Done' ? { ...a, status: body.status, completedAt: undefined } : a
+        a.status === 'Done' || a.status === 'On Hold' ? { ...a, status: body.status, completedAt: undefined } : a
       );
       body.pendingCeoApproval = false;
     }
-    const effDl = (body.dueDate && typeof body.dueDate === 'string' && body.dueDate.trim().length > 0) 
-      ? body.dueDate.trim() 
+    const effDl = (body.dueDate && typeof body.dueDate === 'string' && body.dueDate.trim().length > 0)
+      ? body.dueDate.trim()
       : body.scheduledDate;
     if (effDl) {
       if (!body.dueDate) {
@@ -190,8 +209,8 @@ export async function PATCH(req: NextRequest, ctx: RouteContext) {
     const actorName = typeof actorInput === 'string'
       ? actorInput
       : (typeof actorInput === 'object' && actorInput?.name)
-      ? actorInput.name
-      : req.headers.get('x-user-name') || 'Team Member';
+        ? actorInput.name
+        : req.headers.get('x-user-name') || 'Team Member';
 
     const auditAction = auditActionInput || (body.status && body.status !== existingTask.status ? 'STATUS_CHANGE' : 'UPDATED');
 
@@ -343,9 +362,9 @@ export async function DELETE(req: NextRequest, ctx: RouteContext) {
         { id },
         {
           $set: {
-            status:             'Cancelled',
+            status: 'Cancelled',
             cancellationReason: 'Deleted via API',
-            updatedAt:          new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
           },
         },
         { new: true, lean: true }
@@ -361,7 +380,7 @@ export async function DELETE(req: NextRequest, ctx: RouteContext) {
 
     // Immediately mark as deleted in in-memory tombstone to eliminate replication race condition
     markTaskDeleted(id);
-    await InAppNotificationModel.deleteMany({ taskId: id }).catch(() => {});
+    await InAppNotificationModel.deleteMany({ taskId: id }).catch(() => { });
     broadcastNotificationMutation({ action: 'REFRESH' });
 
     const taskTitle = (deletedOrUpdated as { title?: string }).title || id;

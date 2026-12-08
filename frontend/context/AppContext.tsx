@@ -1499,7 +1499,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const holdTask = (taskId: string, reason: string) => {
-    updateTask(taskId, { status: 'On Hold', holdReason: reason }, `Put on hold: "${reason}"`);
+    const targetTask = tasks.find(t => t.id === taskId);
+    const syncedAssignees = targetTask?.assignees?.map(a =>
+      a.status !== 'Done' && a.status !== 'Cancelled'
+        ? { ...a, status: 'On Hold' as TaskStatus }
+        : a
+    );
+    updateTask(
+      taskId,
+      {
+        status: 'On Hold',
+        holdReason: reason,
+        pendingCeoApproval: false,
+        ...(syncedAssignees ? { assignees: syncedAssignees } : {}),
+      },
+      `Put on hold: "${reason}"`
+    );
   };
 
   const escalateTask = (taskId: string, reason: string, seniorLeader: string) => {
@@ -3175,10 +3190,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
 
     const targetAssignee = task.assignees.find(a => a.id === assigneeId);
+    const nextPendingApproval = (status === 'Done' && !isCeo)
+      ? true
+      : (effectiveStatus === 'Review' ? Boolean(task.pendingCeoApproval) : false);
     const comp = computeMultiAssigneeStatus({
       ...task,
       status: (status === 'Done' && !isCeo) ? 'Review' : undefined,
-      pendingCeoApproval: (status === 'Done' && !isCeo) ? true : task.pendingCeoApproval,
+      pendingCeoApproval: nextPendingApproval,
       assignees: updatedAssignees,
     });
 
@@ -3186,7 +3204,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       assignees: updatedAssignees,
       status: comp.status,
       progressPercent: comp.progressPercent,
+      pendingCeoApproval: nextPendingApproval,
     };
+
+    // Clear stale holdReason when task resumes out of On Hold; sync holdReason if moving into On Hold
+    if (comp.status !== 'On Hold' && task.holdReason) {
+      taskUpdates.holdReason = '';
+    } else if (comp.status === 'On Hold' && remarks && remarks.trim()) {
+      taskUpdates.holdReason = remarks.trim();
+    }
 
     if (comp.status === 'Done') {
       taskUpdates.isOverdue = false;
