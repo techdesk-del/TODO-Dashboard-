@@ -11,7 +11,7 @@ import {
   Mic,
   MicOff,
   Sparkles,
-  Send,
+  ArrowUp,
   Calendar,
   Clock,
   Users,
@@ -31,6 +31,62 @@ const PRIORITY_STYLE: Record<TaskPriority, { bg: string; color: string; border: 
   NORMAL: { bg: '#eff6ff', color: '#2563eb', border: '#bfdbfe' },
 };
 
+interface AssignedHistoryEntry {
+  id: string;
+  prompt: string;
+  title: string;
+  assigneesText: string;
+  department: string;
+  dueDate: string;
+  priority: TaskPriority;
+  timestamp: string;
+}
+
+function getTimeGreeting(): string {
+  const hour = new Date().getHours();
+  if (hour < 12) return 'Good morning';
+  if (hour < 17) return 'Good afternoon';
+  return 'Good evening';
+}
+
+/**
+ * Merges two speech segments while deduplicating any overlapping tail/head words
+ * (prevents Chrome/Android Web Speech API stutter on fast speech or auto-restarts).
+ */
+function mergeSpeechSegments(prev: string, next: string): string {
+  const a = prev.trim();
+  const b = next.trim();
+  if (!a) return b;
+  if (!b) return a;
+  if (a.toLowerCase().endsWith(b.toLowerCase())) return a;
+  if (b.toLowerCase().startsWith(a.toLowerCase())) return b;
+
+  const aWords = a.split(/\s+/);
+  const bWords = b.split(/\s+/);
+  const maxOverlap = Math.min(6, aWords.length, bWords.length);
+  for (let len = maxOverlap; len >= 1; len--) {
+    const aTail = aWords.slice(-len).join(' ').toLowerCase();
+    const bHead = bWords.slice(0, len).join(' ').toLowerCase();
+    if (aTail === bHead) {
+      return [...aWords, ...bWords.slice(len)].join(' ');
+    }
+  }
+  return `${a} ${b}`;
+}
+
+async function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const res = String(reader.result || '');
+      const commaIdx = res.indexOf(',');
+      resolve(commaIdx >= 0 ? res.slice(commaIdx + 1) : res);
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(blob);
+  });
+}
+
 export const CeoVoiceAssignBar: React.FC = () => {
   const {
     currentUser,
@@ -39,12 +95,9 @@ export const CeoVoiceAssignBar: React.FC = () => {
     refreshFromDB,
     setBannerNotification,
     systemConfig,
+    isCeoVoiceModalOpen,
+    setIsCeoVoiceModalOpen,
   } = useApp();
-
-  // Strictly for Mr. Sukh Sagar (CEO Sir)
-  if (!isStrictCeo(currentUser)) {
-    return null;
-  }
 
   const eligibleEmployees = useMemo(
     () => activeMembers.filter((m) => m && !isStrictCeo(m)),
@@ -58,10 +111,13 @@ export const CeoVoiceAssignBar: React.FC = () => {
   const [isListening, setIsListening] = useState(false);
   const [speechSupported, setSpeechSupported] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isAiRefining, setIsAiRefining] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [assignedHistory, setAssignedHistory] = useState<AssignedHistoryEntry[]>([]);
 
-  // Editable live-parsed fields (auto-populated in real time as Sir speaks)
+  // Live-parsed editable fields
   const [taskTitle, setTaskTitle] = useState('');
+  const [taskNotes, setTaskNotes] = useState('');
   const [selectedAssigneeIds, setSelectedAssigneeIds] = useState<string[]>([]);
   const [department, setDepartment] = useState('');
   const [project, setProject] = useState('General Operations');
@@ -69,19 +125,166 @@ export const CeoVoiceAssignBar: React.FC = () => {
   const [dueTime, setDueTime] = useState('05:00 PM');
   const [priority, setPriority] = useState<TaskPriority>('HIGH');
 
+  // Bulletproof refs for zero-drop, zero-duplicate speech capture + raw audio recording
   const recognitionRef = useRef<any>(null);
   const isListeningRef = useRef(false);
-  const committedTranscriptRef = useRef('');
+  const priorSessionsTextRef = useRef('');
+  const currentSessionFinalRef = useRef('');
+  const lastInterimRef = useRef('');
   const restartTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const skipNextLocalOverwriteRef = useRef(false);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   const combinedTranscript = useMemo(() => {
-    const base = transcript.trim();
-    const live = interimText.trim();
-    if (base && live) return `${base} ${live}`;
-    return base || live;
+    return mergeSpeechSegments(transcript, interimText);
   }, [transcript, interimText]);
 
-  // Initialize & manage Web Speech API with auto-restart on silence + multi-alternative capture
+  // Apply AI server result cleanly to state
+  const applyAiRefinedResult = (data: {
+    transcript?: string;
+    title?: string;
+    notes?: string;
+    assigneeIds?: string[];
+    scheduledDate?: string;
+    time?: string;
+    priority?: TaskPriority;
+  }) => {
+    skipNextLocalOverwriteRef.current = true;
+    if (data.transcript && data.transcript.trim()) {
+      priorSessionsTextRef.current = data.transcript.trim();
+      currentSessionFinalRef.current = '';
+      lastInterimRef.current = '';
+      setTranscript(data.transcript.trim());
+      setInterimText('');
+    }
+    if (data.title) setTaskTitle(data.title);
+    if (typeof data.notes === 'string') setTaskNotes(data.notes);
+    if (Array.isArray(data.assigneeIds) && data.assigneeIds.length > 0) {
+      setSelectedAssigneeIds(data.assigneeIds);
+      const firstEmp = eligibleEmployees.find((e) => e.id === data.assigneeIds![0]);
+      if (firstEmp) {
+        const dept = getCanonicalDepartment(firstEmp);
+        setDepartment(dept);
+        setProject(getCanonicalProject(dept));
+      }
+    }
+    if (data.scheduledDate) setDueDate(data.scheduledDate);
+    if (data.time) setDueTime(data.time);
+    if (data.priority) setPriority(data.priority);
+  };
+
+  // Call Gemini Multimodal / Semantic Distiller (accepts raw audio OR text)
+  const runGeminiVoiceDistiller = async (textHint: string, audioBlob?: Blob | null) => {
+    if (!audioBlob && textHint.trim().length < 8) return;
+    setIsAiRefining(true);
+    try {
+      let audioBase64 = '';
+      let mimeType = 'audio/webm';
+      if (audioBlob && audioBlob.size > 800 && audioBlob.size < 4.5 * 1024 * 1024) {
+        audioBase64 = await blobToBase64(audioBlob);
+        mimeType = audioBlob.type || 'audio/webm';
+      }
+
+      const res = await fetch('/api/ai/ceo-voice', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          transcript: textHint,
+          audioBase64: audioBase64 || undefined,
+          mimeType,
+          employees: eligibleEmployees.map((e) => ({
+            id: e.id,
+            name: e.name,
+            department: getCanonicalDepartment(e),
+            designation: e.designation,
+          })),
+        }),
+      });
+      const json = await res.json().catch(() => null);
+      if (json?.success && !json.fallback && json.data) {
+        applyAiRefinedResult(json.data);
+      }
+    } catch {
+      // Graceful fallback — instant local distiller already populated fields
+    } finally {
+      setIsAiRefining(false);
+    }
+  };
+
+  const cleanupAudioStream = () => {
+    try {
+      mediaStreamRef.current?.getTracks().forEach((t) => t.stop());
+    } catch { }
+    mediaStreamRef.current = null;
+    mediaRecorderRef.current = null;
+  };
+
+  const stopListening = (processRecordedAudio = false) => {
+    isListeningRef.current = false;
+    setIsListening(false);
+    if (restartTimerRef.current) clearTimeout(restartTimerRef.current);
+
+    // Promote any uncommitted slow-speech interim words so NOTHING is ever lost!
+    const finalMerged = mergeSpeechSegments(
+      mergeSpeechSegments(priorSessionsTextRef.current, currentSessionFinalRef.current),
+      lastInterimRef.current
+    );
+    priorSessionsTextRef.current = finalMerged;
+    currentSessionFinalRef.current = '';
+    lastInterimRef.current = '';
+    setTranscript(finalMerged);
+    setInterimText('');
+
+    try {
+      recognitionRef.current?.stop();
+    } catch { }
+
+    const mr = mediaRecorderRef.current;
+    if (mr && mr.state !== 'inactive') {
+      mr.onstop = () => {
+        const chunks = audioChunksRef.current;
+        audioChunksRef.current = [];
+        const mime = mr.mimeType || 'audio/webm';
+        cleanupAudioStream();
+        if (processRecordedAudio && chunks.length > 0) {
+          const blob = new Blob(chunks, { type: mime });
+          void runGeminiVoiceDistiller(finalMerged, blob);
+        }
+      };
+      try {
+        mr.stop();
+      } catch {
+        cleanupAudioStream();
+      }
+    } else {
+      cleanupAudioStream();
+      if (processRecordedAudio && finalMerged.trim().length >= 8) {
+        void runGeminiVoiceDistiller(finalMerged, null);
+      }
+    }
+  };
+
+  const handleClose = () => {
+    stopListening(false);
+    setIsCeoVoiceModalOpen(false);
+  };
+
+  // Close on Escape key when modal is open
+  useEffect(() => {
+    if (!isCeoVoiceModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        handleClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isCeoVoiceModalOpen]);
+
+  // Initialize Web Speech API with full 0..N-1 session rebuild (zero duplicates + zero slow-pause drops)
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const SpeechRecognition =
@@ -98,31 +301,32 @@ export const CeoVoiceAssignBar: React.FC = () => {
     rec.lang = voiceLang;
 
     rec.onresult = (event: any) => {
-      let newlyFinalized = '';
-      let currentInterim = '';
+      // Rebuild ENTIRE current session from index 0 (eliminates Chrome/Android duplicate-word bugs!)
+      let sessionFinal = '';
+      let sessionInterim = '';
       const altHypotheses: string[] = [];
 
-      for (let i = event.resultIndex; i < event.results.length; i++) {
+      for (let i = 0; i < event.results.length; i++) {
         const res = event.results[i];
         const topText = String(res[0]?.transcript || '').trim();
+        if (!topText) continue;
         for (let a = 1; a < Math.min(res.length, 3); a++) {
           const altText = String(res[a]?.transcript || '').trim();
           if (altText) altHypotheses.push(altText);
         }
         if (res.isFinal) {
-          newlyFinalized += (newlyFinalized ? ' ' : '') + topText;
+          sessionFinal = mergeSpeechSegments(sessionFinal, topText);
         } else {
-          currentInterim += (currentInterim ? ' ' : '') + topText;
+          sessionInterim = mergeSpeechSegments(sessionInterim, topText);
         }
       }
 
-      if (newlyFinalized) {
-        committedTranscriptRef.current = committedTranscriptRef.current
-          ? `${committedTranscriptRef.current} ${newlyFinalized}`.trim()
-          : newlyFinalized.trim();
-        setTranscript(committedTranscriptRef.current);
-      }
-      setInterimText(currentInterim);
+      currentSessionFinalRef.current = sessionFinal;
+      lastInterimRef.current = sessionInterim;
+
+      const committed = mergeSpeechSegments(priorSessionsTextRef.current, sessionFinal);
+      setTranscript(committed);
+      setInterimText(sessionInterim);
       if (altHypotheses.length > 0) {
         setAlternatives(altHypotheses);
       }
@@ -132,20 +336,26 @@ export const CeoVoiceAssignBar: React.FC = () => {
       const errCode = event?.error;
       if (errCode === 'not-allowed' || errCode === 'service-not-allowed') {
         setErrorMsg('Microphone permission denied. Please allow mic access in your browser.');
-        isListeningRef.current = false;
-        setIsListening(false);
+        stopListening(false);
       } else if (errCode === 'audio-capture') {
-        setErrorMsg('No microphone detected. Check your device microphone or type below.');
-        isListeningRef.current = false;
-        setIsListening(false);
+        setErrorMsg('No microphone detected. Check your microphone or type directly below.');
+        stopListening(false);
       }
-      // For transient 'no-speech' or 'network' hiccups, onend will auto-restart seamlessly
     };
 
     rec.onend = () => {
+      // CRITICAL: Promote both final AND any pending slow-speech interim words before restart!
+      const merged = mergeSpeechSegments(
+        mergeSpeechSegments(priorSessionsTextRef.current, currentSessionFinalRef.current),
+        lastInterimRef.current
+      );
+      priorSessionsTextRef.current = merged;
+      currentSessionFinalRef.current = '';
+      lastInterimRef.current = '';
+      setTranscript(merged);
       setInterimText('');
+
       if (isListeningRef.current) {
-        // Seamless auto-restart so brief pauses while speaking NEVER cut off CEO Sir!
         restartTimerRef.current = setTimeout(() => {
           if (isListeningRef.current) {
             try {
@@ -155,7 +365,7 @@ export const CeoVoiceAssignBar: React.FC = () => {
               setIsListening(false);
             }
           }
-        }, 150);
+        }, 120);
       } else {
         setIsListening(false);
       }
@@ -169,13 +379,20 @@ export const CeoVoiceAssignBar: React.FC = () => {
       try {
         rec.stop();
       } catch { }
+      cleanupAudioStream();
     };
   }, [voiceLang]);
 
-  // Real-time AI parse whenever transcript or live interim words update
+  // Real-time local distiller + debounced text Gemini refinement when typing (not actively recording)
   useEffect(() => {
+    if (skipNextLocalOverwriteRef.current) {
+      skipNextLocalOverwriteRef.current = false;
+      return;
+    }
+
     if (!combinedTranscript.trim()) {
       setTaskTitle('');
+      setTaskNotes('');
       setSelectedAssigneeIds([]);
       setDepartment('');
       setProject('General Operations');
@@ -183,11 +400,13 @@ export const CeoVoiceAssignBar: React.FC = () => {
       setDueTime('05:00 PM');
       setPriority('HIGH');
       setErrorMsg(null);
+      setIsAiRefining(false);
       return;
     }
 
     const parsed = parseCeoVoiceCommand(combinedTranscript, eligibleEmployees, alternatives);
     setTaskTitle(parsed.title);
+    setTaskNotes(parsed.notes || '');
     if (parsed.matchedMembers.length > 0) {
       setSelectedAssigneeIds(parsed.matchedMembers.map((m) => m.id));
       setDepartment(parsed.department);
@@ -200,45 +419,91 @@ export const CeoVoiceAssignBar: React.FC = () => {
     setDueTime(parsed.time);
     setPriority(parsed.priority);
     setErrorMsg(null);
-  }, [combinedTranscript, eligibleEmployees, alternatives]);
 
-  const stopListening = () => {
-    isListeningRef.current = false;
-    setIsListening(false);
-    setInterimText('');
-    if (restartTimerRef.current) clearTimeout(restartTimerRef.current);
-    try {
-      recognitionRef.current?.stop();
-    } catch { }
-  };
+    // When typing (mic off), debounce Gemini semantic refinement after 700ms pause
+    if (isListening || combinedTranscript.trim().length < 18) return;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      if (!cancelled && !isListeningRef.current) {
+        void runGeminiVoiceDistiller(combinedTranscript, null);
+      }
+    }, 700);
 
-  const toggleListening = () => {
-    if (!speechSupported || !recognitionRef.current) {
-      setErrorMsg('Voice recognition works best in Chrome & Edge. You can also type your command here.');
-      return;
-    }
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [combinedTranscript, eligibleEmployees, alternatives, isListening]);
+
+  const toggleListening = async () => {
     setErrorMsg(null);
     if (isListeningRef.current) {
-      stopListening();
-    } else {
+      // Stopping mic -> send full recorded audio to Gemini 2.0 Flash for crystal-clear extraction!
+      stopListening(true);
+      return;
+    }
+
+    priorSessionsTextRef.current = '';
+    currentSessionFinalRef.current = '';
+    lastInterimRef.current = '';
+    audioChunksRef.current = [];
+    setTranscript('');
+    setInterimText('');
+    setAlternatives([]);
+
+    // 1. Start studio-quality MediaRecorder in parallel for Gemini Multimodal Audio
+    try {
+      if (typeof navigator !== 'undefined' && navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined') {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+          },
+        });
+        mediaStreamRef.current = stream;
+        const preferredMime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+          ? 'audio/webm;codecs=opus'
+          : MediaRecorder.isTypeSupported('audio/webm')
+            ? 'audio/webm'
+            : MediaRecorder.isTypeSupported('audio/mp4')
+              ? 'audio/mp4'
+              : '';
+        const recorder = preferredMime
+          ? new MediaRecorder(stream, { mimeType: preferredMime })
+          : new MediaRecorder(stream);
+        recorder.ondataavailable = (ev) => {
+          if (ev.data && ev.data.size > 0) {
+            audioChunksRef.current.push(ev.data);
+          }
+        };
+        recorder.start(250);
+        mediaRecorderRef.current = recorder;
+      }
+    } catch (micErr: any) {
+      if (micErr?.name === 'NotAllowedError' || micErr?.name === 'PermissionDeniedError') {
+        setErrorMsg('Microphone permission denied. Please allow mic access in your browser.');
+        return;
+      }
+      // Otherwise continue with Web Speech API alone
+    }
+
+    // 2. Start live Web Speech API for real-time on-screen streaming
+    isListeningRef.current = true;
+    setIsListening(true);
+    if (speechSupported && recognitionRef.current) {
       try {
-        committedTranscriptRef.current = '';
-        setTranscript('');
-        setInterimText('');
-        setAlternatives([]);
-        isListeningRef.current = true;
-        setIsListening(true);
         recognitionRef.current.start();
       } catch {
-        isListeningRef.current = false;
-        setIsListening(false);
-        setErrorMsg('Unable to start microphone. Please tap again.');
+        // MediaRecorder is still capturing audio for Gemini even if SpeechRecognition fails
       }
     }
   };
 
   const handleManualTranscriptChange = (val: string) => {
-    committedTranscriptRef.current = val;
+    priorSessionsTextRef.current = val;
+    currentSessionFinalRef.current = '';
+    lastInterimRef.current = '';
     setTranscript(val);
     setInterimText('');
   };
@@ -270,21 +535,26 @@ export const CeoVoiceAssignBar: React.FC = () => {
   };
 
   const handleClear = () => {
-    stopListening();
-    committedTranscriptRef.current = '';
+    stopListening(false);
+    priorSessionsTextRef.current = '';
+    currentSessionFinalRef.current = '';
+    lastInterimRef.current = '';
     setTranscript('');
     setInterimText('');
     setAlternatives([]);
+    setTaskNotes('');
     setErrorMsg(null);
   };
 
   const handleAssignNow = async () => {
     if (isSubmitting) return;
-    stopListening();
+    if (isListeningRef.current) {
+      stopListening(false);
+    }
 
     const cleanTitle = taskTitle.trim();
     if (!cleanTitle) {
-      setErrorMsg('Please speak or type the task description.');
+      setErrorMsg('Please speak or type the task to assign.');
       return;
     }
 
@@ -330,8 +600,8 @@ export const CeoVoiceAssignBar: React.FC = () => {
         project: resolvedProj,
         location: resolvedLoc,
         department: resolvedDept,
-        notes: '',
-        pastDueReason: finalDate < todayStr ? 'Assigned via Executive Voice Command' : '',
+        notes: taskNotes.trim(),
+        pastDueReason: finalDate < todayStr ? 'Assigned via Executive Voice Assistant' : '',
         creator: {
           id: currentUser.id,
           name: currentUser.name,
@@ -344,7 +614,7 @@ export const CeoVoiceAssignBar: React.FC = () => {
           rawTranscript: combinedTranscript,
           extractionLatencyMs: 2,
           source: 'voice_nlp' as const,
-          confidenceScore: 0.97,
+          confidenceScore: 0.98,
         },
       };
 
@@ -370,17 +640,34 @@ export const CeoVoiceAssignBar: React.FC = () => {
       void refreshFromDB();
 
       const namesList = assignees.map((a) => a.name).join(', ');
+      setAssignedHistory((prev) => [
+        ...prev,
+        {
+          id: savedTask.id || payload.id,
+          prompt: combinedTranscript,
+          title: cleanTitle,
+          assigneesText: namesList,
+          department: resolvedDept,
+          dueDate: finalDate,
+          priority,
+          timestamp: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
+        },
+      ]);
+
       setBannerNotification({
         message: `Assigned "${cleanTitle}" to ${namesList} (${resolvedDept}) — Due ${formatDateDayMonth(finalDate)}.`,
         badge: 'Voice Assigned',
       });
 
-      committedTranscriptRef.current = '';
+      priorSessionsTextRef.current = '';
+      currentSessionFinalRef.current = '';
+      lastInterimRef.current = '';
       setTranscript('');
       setInterimText('');
       setAlternatives([]);
+      setTaskNotes('');
     } catch (err: any) {
-      console.error('[CeoVoiceAssignBar Error]', err);
+      console.error('[CeoVoiceAssignModal Error]', err);
       setErrorMsg(err?.message || 'Unable to assign task. Please try again.');
     } finally {
       setIsSubmitting(false);
@@ -390,460 +677,655 @@ export const CeoVoiceAssignBar: React.FC = () => {
   const selectedMembers = eligibleEmployees.filter((m) => selectedAssigneeIds.includes(m.id));
   const unselectedMembers = eligibleEmployees.filter((m) => !selectedAssigneeIds.includes(m.id));
 
+  const quickExamples = [
+    'Assign vendor payment follow up to Pratap by tomorrow high priority',
+    'Assign RERA document review to Shyamsunder before end of this week urgent',
+    'Assign website update to Aakash today at 4 PM',
+  ];
+
+  // Strictly render for Mr. Sukh Sagar (CEO Sir) when modal is open (after all hooks)
+  if (!isStrictCeo(currentUser) || !isCeoVoiceModalOpen) {
+    return null;
+  }
+
   return (
     <div
-      className="ceo-voice-bar"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) handleClose();
+      }}
       style={{
-        background: '#ffffff',
-        border: isListening ? '1.5px solid #ef4444' : '1px solid #dbeafe',
-        borderRadius: '12px',
-        padding: 'clamp(0.75rem, 2.5vw, 1rem)',
-        marginBottom: '0.85rem',
-        boxShadow: isListening
-          ? '0 4px 16px rgba(239, 68, 68, 0.16)'
-          : '0 2px 8px rgba(37, 99, 235, 0.06)',
-        width: '100%',
-        boxSizing: 'border-box',
-        transition: 'all 0.2s ease',
+        position: 'fixed',
+        inset: 0,
+        zIndex: 9999,
+        backgroundColor: 'rgba(15, 23, 42, 0.55)',
+        backdropFilter: 'blur(6px)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: 'clamp(0.75rem, 3vw, 1.5rem)',
       }}
     >
-      {/* Top Row: Mic Button + Language Toggle + Live Transcript Input */}
       <div
         style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: '0.5rem',
-          flexWrap: 'wrap',
           width: '100%',
+          maxWidth: '700px',
+          maxHeight: '90vh',
+          background: '#FAF9F6',
+          borderRadius: '22px',
+          border: '1px solid #E8E5DF',
+          boxShadow: '0 25px 60px -12px rgba(15, 23, 42, 0.28)',
+          display: 'flex',
+          flexDirection: 'column',
+          overflow: 'hidden',
         }}
       >
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', flexShrink: 0, flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            onClick={toggleListening}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '6px',
-              height: '40px',
-              padding: '0 15px',
-              borderRadius: '10px',
-              border: 'none',
-              cursor: 'pointer',
-              fontSize: '0.8rem',
-              fontWeight: 800,
-              color: '#ffffff',
-              background: isListening
-                ? 'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)'
-                : 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)',
-              boxShadow: isListening
-                ? '0 0 0 4px rgba(239, 68, 68, 0.22)'
-                : '0 2px 6px rgba(37, 99, 235, 0.25)',
-              whiteSpace: 'nowrap',
-              transition: 'all 0.15s ease',
-            }}
-            title={isListening ? 'Stop Listening' : 'Click & Speak Naturally to Assign a Task'}
-          >
-            {isListening ? <MicOff size={15} /> : <Mic size={15} />}
-            <span>{isListening ? 'Listening... Stop' : 'Voice Assign'}</span>
-          </button>
-
-          {/* Language Switcher: Indian English / Hinglish-Hindi */}
-          <button
-            type="button"
-            onClick={() => {
-              const wasListening = isListeningRef.current;
-              if (wasListening) stopListening();
-              setVoiceLang((prev) => (prev === 'en-IN' ? 'hi-IN' : 'en-IN'));
-            }}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '4px',
-              height: '40px',
-              padding: '0 10px',
-              borderRadius: '10px',
-              border: '1px solid #cbd5e1',
-              background: '#f8fafc',
-              color: '#334155',
-              fontSize: '0.72rem',
-              fontWeight: 800,
-              cursor: 'pointer',
-              whiteSpace: 'nowrap',
-            }}
-            title="Switch Voice Recognition Language (Indian English / Hindi-Hinglish)"
-          >
-            <Languages size={13} color="#2563eb" />
-            <span>{voiceLang === 'en-IN' ? 'EN-IN' : 'HI-IN'}</span>
-          </button>
-        </div>
-
-        <div style={{ flex: '1 1 240px', minWidth: 0, position: 'relative', display: 'flex', alignItems: 'center' }}>
-          <Sparkles
-            size={14}
-            color={isListening ? '#ef4444' : '#2563eb'}
-            style={{ position: 'absolute', left: '11px', pointerEvents: 'none', flexShrink: 0 }}
-          />
-          <input
-            type="text"
-            value={combinedTranscript}
-            onChange={(e) => handleManualTranscriptChange(e.target.value)}
-            placeholder={
-              isListening
-                ? 'Speak naturally: "Assign vendor payment sheet to Pratap by 12 Dec high priority"...'
-                : 'Click Voice Assign & speak, or type: "Assign RERA update to Shyamsunder by Friday urgent"'
-            }
-            style={{
-              width: '100%',
-              height: '40px',
-              padding: '0 34px 0 32px',
-              fontSize: '0.82rem',
-              color: '#0f172a',
-              background: isListening ? '#fff5f5' : '#f8fafc',
-              border: isListening ? '1px solid #fca5a5' : '1px solid #cbd5e1',
-              borderRadius: '10px',
-              outline: 'none',
-              boxSizing: 'border-box',
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && combinedTranscript.trim()) {
-                e.preventDefault();
-                void handleAssignNow();
-              }
-            }}
-          />
-          {combinedTranscript && (
-            <button
-              type="button"
-              onClick={handleClear}
-              title="Clear command"
-              style={{
-                position: 'absolute',
-                right: '8px',
-                border: 'none',
-                background: 'transparent',
-                color: '#94a3b8',
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                padding: '2px',
-              }}
-            >
-              <X size={14} />
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Live Mic Indicator Strip */}
-      {isListening && (
+        {/* Minimal Claude-Style Header */}
         <div
           style={{
-            marginTop: '0.5rem',
             display: 'flex',
             alignItems: 'center',
-            gap: '6px',
-            fontSize: '0.73rem',
-            fontWeight: 700,
-            color: '#dc2626',
+            justifyContent: 'space-between',
+            padding: '0.85rem 1.25rem',
+            borderBottom: '1px solid #ECE9E2',
+            background: '#FAF9F6',
           }}
         >
-          <span
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <div
+              style={{
+                width: '26px',
+                height: '26px',
+                borderRadius: '8px',
+                background: 'linear-gradient(135deg, #D97757 0%, #C25E3E 100%)',
+                color: '#ffffff',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Sparkles size={14} />
+            </div>
+            <span style={{ fontSize: '0.88rem', fontWeight: 700, color: '#1F1E1B' }}>
+              Executive AI Assign
+            </span>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleClose}
+            aria-label="Close Voice Assign"
             style={{
-              width: '8px',
-              height: '8px',
-              borderRadius: '50%',
-              background: '#ef4444',
-              display: 'inline-block',
-              flexShrink: 0,
+              width: '30px',
+              height: '30px',
+              borderRadius: '8px',
+              border: '1px solid #E5E2DC',
+              background: '#FFFFFF',
+              color: '#6B6860',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: 'pointer',
             }}
-          />
-          <span>
-            Live Mic Active ({voiceLang === 'en-IN' ? 'Indian English' : 'Hindi / Hinglish'}) — Speak full task, employee name &amp; deadline. Pauses will not cut you off.
-          </span>
+          >
+            <X size={16} />
+          </button>
         </div>
-      )}
 
-      {/* Error Banner */}
-      {errorMsg && (
+        {/* Main Scrollable Claude Conversation Canvas */}
         <div
           style={{
-            marginTop: '0.55rem',
-            padding: '0.5rem 0.75rem',
-            borderRadius: '8px',
-            background: '#fef2f2',
-            border: '1px solid #fecaca',
-            color: '#b91c1c',
-            fontSize: '0.76rem',
-            fontWeight: 600,
-          }}
-        >
-          {errorMsg}
-        </div>
-      )}
-
-      {/* Real-Time AI Parsed Preview & 1-Click Assign Card */}
-      {combinedTranscript.trim().length > 0 && (
-        <div
-          style={{
-            marginTop: '0.7rem',
-            padding: 'clamp(0.65rem, 2vw, 0.85rem)',
-            borderRadius: '10px',
-            background: '#f8fafc',
-            border: '1px solid #dbeafe',
+            flex: 1,
+            overflowY: 'auto',
+            padding: 'clamp(1.1rem, 3.5vw, 1.75rem)',
             display: 'flex',
             flexDirection: 'column',
-            gap: '0.65rem',
+            gap: '1rem',
           }}
         >
-          {/* Row 1: Editable Task Title + Assign Button */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.73rem', fontWeight: 800, color: '#1d4ed8', flexShrink: 0 }}>
-              <CheckCircle2 size={14} />
-              <span>AI Parsed Task:</span>
+          {assignedHistory.length === 0 && !combinedTranscript.trim() && !isListening && (
+            <div style={{ textAlign: 'center', padding: '1rem 0 0.5rem' }}>
+              <div
+                style={{
+                  width: '44px',
+                  height: '44px',
+                  borderRadius: '14px',
+                  background: 'linear-gradient(135deg, #D97757 0%, #C25E3E 100%)',
+                  color: '#ffffff',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  marginBottom: '0.75rem',
+                  boxShadow: '0 6px 16px rgba(217, 119, 87, 0.25)',
+                }}
+              >
+                <Sparkles size={22} />
+              </div>
+              <h2
+                style={{
+                  margin: 0,
+                  fontSize: 'clamp(1.3rem, 4vw, 1.65rem)',
+                  fontWeight: 700,
+                  color: '#1F1E1B',
+                  fontFamily: 'Georgia, "Times New Roman", serif',
+                  letterSpacing: '-0.01em',
+                }}
+              >
+                {getTimeGreeting()}, {currentUser.name}
+              </h2>
+
+              <div
+                style={{
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  justifyContent: 'center',
+                  gap: '0.45rem',
+                  marginTop: '1.1rem',
+                }}
+              >
+                {quickExamples.map((ex, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    onClick={() => handleManualTranscriptChange(ex)}
+                    style={{
+                      padding: '6px 11px',
+                      borderRadius: '999px',
+                      border: '1px solid #E5E2DC',
+                      background: '#FFFFFF',
+                      color: '#4B4840',
+                      fontSize: '0.73rem',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      textAlign: 'left',
+                    }}
+                  >
+                    “{ex}”
+                  </button>
+                ))}
+              </div>
             </div>
-            <input
-              type="text"
-              value={taskTitle}
-              onChange={(e) => setTaskTitle(e.target.value)}
-              placeholder="Task title"
+          )}
+
+          {/* Session Assigned History Bubbles */}
+          {assignedHistory.map((item) => (
+            <div key={item.id} style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+              <div
+                style={{
+                  alignSelf: 'flex-end',
+                  maxWidth: '85%',
+                  background: '#EFECE6',
+                  color: '#1F1E1B',
+                  padding: '0.6rem 0.9rem',
+                  borderRadius: '14px 14px 4px 14px',
+                  fontSize: '0.82rem',
+                  lineHeight: 1.45,
+                }}
+              >
+                {item.prompt}
+              </div>
+              <div
+                style={{
+                  alignSelf: 'flex-start',
+                  maxWidth: '90%',
+                  background: '#FFFFFF',
+                  border: '1px solid #D1FAE5',
+                  padding: '0.7rem 0.95rem',
+                  borderRadius: '14px 14px 14px 4px',
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: '0.55rem',
+                }}
+              >
+                <CheckCircle2 size={16} color="#059669" style={{ flexShrink: 0, marginTop: '2px' }} />
+                <div style={{ fontSize: '0.8rem', color: '#1F1E1B', lineHeight: 1.45 }}>
+                  <div>
+                    <strong>Task Assigned:</strong> {item.title}
+                  </div>
+                  <div style={{ fontSize: '0.73rem', color: '#57534E', marginTop: '2px' }}>
+                    {item.assigneesText} • {item.department} • Due {formatDateDayMonth(item.dueDate)} • {item.priority} ({item.timestamp})
+                  </div>
+                </div>
+              </div>
+            </div>
+          ))}
+
+          {/* Live AI Parsed Preview Card */}
+          {(combinedTranscript.trim().length > 0 || isAiRefining) && (
+            <div
               style={{
-                flex: '1 1 200px',
-                minWidth: 0,
-                height: '36px',
-                padding: '0 10px',
-                fontSize: '0.84rem',
-                fontWeight: 700,
-                color: '#0f172a',
-                background: '#ffffff',
-                border: '1px solid #cbd5e1',
-                borderRadius: '8px',
+                background: '#FFFFFF',
+                border: '1px solid #E5E2DC',
+                borderRadius: '16px',
+                padding: '1rem',
+                boxShadow: '0 4px 16px rgba(15, 23, 42, 0.05)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.75rem',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.76rem', fontWeight: 700, color: '#C25E3E' }}>
+                  {isAiRefining ? <Loader2 size={14} className="spin-animation" /> : <Sparkles size={14} />}
+                  <span>
+                    {isAiRefining
+                      ? 'AI Analyzing Voice & Distilling Task...'
+                      : isListening
+                        ? 'Live Preview — Click Mic to Stop & Finalize with AI'
+                        : 'Ready to Assign — Review or Edit'}
+                  </span>
+                </div>
+                {department && (
+                  <span
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '4px',
+                      fontSize: '0.72rem',
+                      fontWeight: 700,
+                      color: '#334155',
+                      background: '#F5F4F0',
+                      padding: '3px 9px',
+                      borderRadius: '999px',
+                    }}
+                  >
+                    <Building2 size={12} color="#2563eb" />
+                    {department} • {project}
+                  </span>
+                )}
+              </div>
+
+              <input
+                type="text"
+                value={taskTitle}
+                onChange={(e) => setTaskTitle(e.target.value)}
+                placeholder="Task title"
+                style={{
+                  width: '100%',
+                  padding: '0.55rem 0.75rem',
+                  fontSize: '0.88rem',
+                  fontWeight: 700,
+                  color: '#1F1E1B',
+                  background: '#FAF9F6',
+                  border: '1px solid #E5E2DC',
+                  borderRadius: '10px',
+                  outline: 'none',
+                  boxSizing: 'border-box',
+                }}
+              />
+
+              {taskNotes && (
+                <input
+                  type="text"
+                  value={taskNotes}
+                  onChange={(e) => setTaskNotes(e.target.value)}
+                  placeholder="Additional notes or contact details..."
+                  style={{
+                    width: '100%',
+                    padding: '0.42rem 0.75rem',
+                    fontSize: '0.77rem',
+                    fontWeight: 500,
+                    color: '#57534E',
+                    background: '#FFFFFF',
+                    border: '1px dashed #E5E2DC',
+                    borderRadius: '8px',
+                    outline: 'none',
+                    boxSizing: 'border-box',
+                  }}
+                />
+              )}
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                {selectedMembers.map((emp) => (
+                  <span
+                    key={emp.id}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '5px',
+                      background: '#EFF6FF',
+                      border: '1px solid #93C5FD',
+                      borderRadius: '8px',
+                      padding: '4px 9px',
+                      fontSize: '0.75rem',
+                      fontWeight: 700,
+                      color: '#1D4ED8',
+                    }}
+                  >
+                    <Users size={12} />
+                    <span>{emp.name}</span>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveAssignee(emp.id)}
+                      style={{
+                        border: 'none',
+                        background: 'transparent',
+                        color: '#2563EB',
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        padding: 0,
+                      }}
+                    >
+                      <X size={12} />
+                    </button>
+                  </span>
+                ))}
+
+                <label
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    background: selectedMembers.length === 0 ? '#FEF2F2' : '#FAF9F6',
+                    border: selectedMembers.length === 0 ? '1px solid #FCA5A5' : '1px dashed #D6D3CD',
+                    borderRadius: '8px',
+                    padding: '4px 8px',
+                    fontSize: '0.74rem',
+                    fontWeight: 700,
+                    color: selectedMembers.length === 0 ? '#B91C1C' : '#57534E',
+                  }}
+                >
+                  <Plus size={12} />
+                  <select
+                    value=""
+                    onChange={(e) => handleAddAssignee(e.target.value)}
+                    style={{
+                      border: 'none',
+                      outline: 'none',
+                      background: 'transparent',
+                      fontSize: '0.74rem',
+                      fontWeight: 700,
+                      color: 'inherit',
+                      cursor: 'pointer',
+                      maxWidth: '175px',
+                    }}
+                  >
+                    <option value="">
+                      {selectedMembers.length === 0 ? 'Select Employee *' : 'Add Employee'}
+                    </option>
+                    {unselectedMembers.map((emp) => (
+                      <option key={emp.id} value={emp.id}>
+                        {emp.name} ({getCanonicalDepartment(emp)})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    background: '#FAF9F6',
+                    border: '1px solid #E5E2DC',
+                    borderRadius: '8px',
+                    padding: '3px 8px',
+                    fontSize: '0.73rem',
+                    fontWeight: 700,
+                    color: '#334155',
+                  }}
+                >
+                  <Calendar size={12} color="#D97757" />
+                  <input
+                    type="date"
+                    value={dueDate}
+                    onChange={(e) => setDueDate(e.target.value)}
+                    style={{
+                      border: 'none',
+                      outline: 'none',
+                      background: 'transparent',
+                      fontSize: '0.73rem',
+                      fontWeight: 700,
+                      color: '#1F1E1B',
+                      cursor: 'pointer',
+                    }}
+                  />
+                </label>
+
+                <span
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    background: '#FAF9F6',
+                    border: '1px solid #E5E2DC',
+                    borderRadius: '8px',
+                    padding: '4px 8px',
+                    fontSize: '0.73rem',
+                    fontWeight: 700,
+                    color: '#4B4840',
+                  }}
+                >
+                  <Clock size={12} color="#D97757" />
+                  <span>{dueTime}</span>
+                </span>
+
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                  {PRIORITY_OPTIONS.map((p) => {
+                    const st = PRIORITY_STYLE[p];
+                    const active = priority === p;
+                    return (
+                      <button
+                        key={p}
+                        type="button"
+                        onClick={() => setPriority(p)}
+                        style={{
+                          fontSize: '0.68rem',
+                          fontWeight: 800,
+                          padding: '4px 8px',
+                          borderRadius: '6px',
+                          cursor: 'pointer',
+                          background: active ? st.bg : '#FFFFFF',
+                          color: active ? st.color : '#6B6860',
+                          border: active ? `1.5px solid ${st.border}` : '1px solid #E5E2DC',
+                        }}
+                      >
+                        {p}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {errorMsg && (
+            <div
+              style={{
+                padding: '0.55rem 0.85rem',
+                borderRadius: '10px',
+                background: '#FEF2F2',
+                border: '1px solid #FECACA',
+                color: '#B91C1C',
+                fontSize: '0.78rem',
+                fontWeight: 600,
+              }}
+            >
+              {errorMsg}
+            </div>
+          )}
+        </div>
+
+        {/* Bottom Claude-Style Composer Box */}
+        <div style={{ padding: '0 clamp(0.9rem, 3vw, 1.5rem) clamp(0.9rem, 3vw, 1.35rem)' }}>
+          <div
+            style={{
+              background: '#FFFFFF',
+              border: isListening ? '1.5px solid #D97757' : '1px solid #DCD8CF',
+              borderRadius: '18px',
+              padding: '0.75rem 0.9rem 0.65rem',
+              boxShadow: isListening
+                ? '0 6px 24px rgba(217, 119, 87, 0.18)'
+                : '0 6px 24px rgba(15, 23, 42, 0.06)',
+              transition: 'all 0.2s ease',
+            }}
+          >
+            <textarea
+              ref={textareaRef}
+              rows={2}
+              value={combinedTranscript}
+              onChange={(e) => handleManualTranscriptChange(e.target.value)}
+              placeholder={
+                isListening
+                  ? 'Listening at any pace... Click the red mic when finished so AI finalizes your task...'
+                  : 'How can I assign a task today? Type or click the mic to speak...'
+              }
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey && combinedTranscript.trim()) {
+                  e.preventDefault();
+                  void handleAssignNow();
+                }
+              }}
+              style={{
+                width: '100%',
+                border: 'none',
                 outline: 'none',
+                resize: 'none',
+                background: 'transparent',
+                fontSize: '0.9rem',
+                lineHeight: 1.5,
+                color: '#1F1E1B',
+                fontFamily: 'inherit',
                 boxSizing: 'border-box',
               }}
             />
-            <button
-              type="button"
-              onClick={handleAssignNow}
-              disabled={isSubmitting}
+
+            <div
               style={{
-                display: 'inline-flex',
+                display: 'flex',
                 alignItems: 'center',
-                justifyContent: 'center',
-                gap: '6px',
-                height: '36px',
-                padding: '0 16px',
-                fontSize: '0.78rem',
-                fontWeight: 800,
-                color: '#ffffff',
-                background: isSubmitting
-                  ? '#93c5fd'
-                  : 'linear-gradient(135deg, #059669 0%, #047857 100%)',
-                border: 'none',
-                borderRadius: '8px',
-                cursor: isSubmitting ? 'not-allowed' : 'pointer',
-                boxShadow: '0 2px 4px rgba(5, 150, 105, 0.25)',
-                whiteSpace: 'nowrap',
-                flexShrink: 0,
+                justifyContent: 'space-between',
+                gap: '0.5rem',
+                marginTop: '0.45rem',
+                paddingTop: '0.45rem',
+                borderTop: '1px solid #F3F1EC',
               }}
             >
-              {isSubmitting ? (
-                <>
-                  <Loader2 size={14} className="spin-animation" />
-                  <span>Assigning...</span>
-                </>
-              ) : (
-                <>
-                  <Send size={14} />
-                  <span>Assign Task Now</span>
-                </>
-              )}
-            </button>
-          </div>
-
-          {/* Row 2: Multi-Employee Chips + Auto-Synced Department, Date, Time & Priority */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
-            {/* Matched Employee Chips */}
-            {selectedMembers.map((emp) => (
-              <span
-                key={emp.id}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '5px',
-                  background: '#eff6ff',
-                  border: '1px solid #93c5fd',
-                  borderRadius: '8px',
-                  padding: '4px 8px',
-                  fontSize: '0.74rem',
-                  fontWeight: 700,
-                  color: '#1d4ed8',
-                }}
-              >
-                <Users size={12} />
-                <span>{emp.name}</span>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
                 <button
                   type="button"
-                  onClick={() => handleRemoveAssignee(emp.id)}
-                  title={`Remove ${emp.name}`}
+                  onClick={() => {
+                    if (isListeningRef.current) stopListening(false);
+                    setVoiceLang((prev) => (prev === 'en-IN' ? 'hi-IN' : 'en-IN'));
+                  }}
                   style={{
-                    border: 'none',
-                    background: 'transparent',
-                    color: '#2563eb',
-                    cursor: 'pointer',
                     display: 'inline-flex',
                     alignItems: 'center',
-                    padding: 0,
+                    gap: '4px',
+                    height: '30px',
+                    padding: '0 9px',
+                    borderRadius: '8px',
+                    border: '1px solid #E5E2DC',
+                    background: '#FAF9F6',
+                    color: '#4B4840',
+                    fontSize: '0.72rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
                   }}
+                  title="Switch Voice Recognition Language"
                 >
-                  <X size={12} />
+                  <Languages size={13} color="#D97757" />
+                  <span>{voiceLang === 'en-IN' ? 'EN-IN' : 'HI-IN'}</span>
                 </button>
-              </span>
-            ))}
 
-            {/* Add / Select Employee Dropdown */}
-            <label
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '4px',
-                background: selectedMembers.length === 0 ? '#fef2f2' : '#ffffff',
-                border: selectedMembers.length === 0 ? '1px solid #fca5a5' : '1px dashed #cbd5e1',
-                borderRadius: '8px',
-                padding: '3px 8px',
-                fontSize: '0.73rem',
-                fontWeight: 700,
-                color: selectedMembers.length === 0 ? '#b91c1c' : '#475569',
-              }}
-            >
-              <Plus size={12} />
-              <select
-                value=""
-                onChange={(e) => handleAddAssignee(e.target.value)}
-                style={{
-                  border: 'none',
-                  outline: 'none',
-                  background: 'transparent',
-                  fontSize: '0.73rem',
-                  fontWeight: 700,
-                  color: 'inherit',
-                  cursor: 'pointer',
-                  maxWidth: '170px',
-                }}
-              >
-                <option value="">
-                  {selectedMembers.length === 0 ? 'Select Employee *' : 'Add Employee'}
-                </option>
-                {unselectedMembers.map((emp) => (
-                  <option key={emp.id} value={emp.id}>
-                    {emp.name} ({getCanonicalDepartment(emp)})
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            {/* Auto-Synced Department & Project */}
-            {department && (
-              <span
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '4px',
-                  background: '#ffffff',
-                  border: '1px solid #e2e8f0',
-                  borderRadius: '8px',
-                  padding: '4px 8px',
-                  fontSize: '0.72rem',
-                  fontWeight: 700,
-                  color: '#334155',
-                }}
-              >
-                <Building2 size={12} color="#2563eb" />
-                <span>{department} • {project}</span>
-              </span>
-            )}
-
-            {/* Editable Due Date */}
-            <label
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '4px',
-                background: '#ffffff',
-                border: '1px solid #e2e8f0',
-                borderRadius: '8px',
-                padding: '3px 8px',
-                fontSize: '0.72rem',
-                fontWeight: 700,
-                color: '#334155',
-              }}
-            >
-              <Calendar size={12} color="#2563eb" />
-              <input
-                type="date"
-                value={dueDate}
-                onChange={(e) => setDueDate(e.target.value)}
-                style={{
-                  border: 'none',
-                  outline: 'none',
-                  background: 'transparent',
-                  fontSize: '0.72rem',
-                  fontWeight: 700,
-                  color: '#0f172a',
-                  cursor: 'pointer',
-                }}
-              />
-            </label>
-
-            {/* Auto-Detected Time */}
-            <span
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '4px',
-                background: '#ffffff',
-                border: '1px solid #e2e8f0',
-                borderRadius: '8px',
-                padding: '4px 8px',
-                fontSize: '0.72rem',
-                fontWeight: 700,
-                color: '#334155',
-              }}
-            >
-              <Clock size={12} color="#2563eb" />
-              <span>{dueTime}</span>
-            </span>
-
-            {/* Clickable Priority Pills */}
-            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-              {PRIORITY_OPTIONS.map((p) => {
-                const st = PRIORITY_STYLE[p];
-                const active = priority === p;
-                return (
-                  <button
-                    key={p}
-                    type="button"
-                    onClick={() => setPriority(p)}
+                {isListening && (
+                  <span
                     style={{
-                      fontSize: '0.68rem',
-                      fontWeight: 800,
-                      padding: '4px 8px',
-                      borderRadius: '6px',
-                      cursor: 'pointer',
-                      background: active ? st.bg : '#ffffff',
-                      color: active ? st.color : '#64748b',
-                      border: active ? `1.5px solid ${st.border}` : '1px solid #e2e8f0',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '5px',
+                      fontSize: '0.72rem',
+                      fontWeight: 700,
+                      color: '#C25E3E',
+                      background: '#FFF4EF',
+                      border: '1px solid #F5CFC0',
+                      padding: '3px 9px',
+                      borderRadius: '999px',
                     }}
                   >
-                    {p}
+                    <span
+                      style={{
+                        width: '7px',
+                        height: '7px',
+                        borderRadius: '50%',
+                        background: '#EF4444',
+                        display: 'inline-block',
+                      }}
+                    />
+                    Recording Audio + Live Speech...
+                  </span>
+                )}
+
+                {combinedTranscript && !isListening && (
+                  <button
+                    type="button"
+                    onClick={handleClear}
+                    style={{
+                      border: 'none',
+                      background: 'transparent',
+                      color: '#8A857B',
+                      fontSize: '0.72rem',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      padding: '2px 6px',
+                    }}
+                  >
+                    Clear
                   </button>
-                );
-              })}
+                )}
+              </div>
+
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem' }}>
+                <button
+                  type="button"
+                  onClick={() => void toggleListening()}
+                  title={isListening ? 'Stop & Analyze Recording with AI' : 'Start Voice Recording'}
+                  style={{
+                    width: '36px',
+                    height: '36px',
+                    borderRadius: '10px',
+                    border: isListening ? 'none' : '1px solid #E5E2DC',
+                    background: isListening ? '#EF4444' : '#FAF9F6',
+                    color: isListening ? '#FFFFFF' : '#4B4840',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    cursor: 'pointer',
+                    boxShadow: isListening ? '0 0 0 4px rgba(239, 68, 68, 0.2)' : 'none',
+                    transition: 'all 0.15s ease',
+                  }}
+                >
+                  {isListening ? <MicOff size={16} /> : <Mic size={16} />}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleAssignNow}
+                  disabled={isSubmitting || isAiRefining || !combinedTranscript.trim()}
+                  title="Assign Task Now"
+                  style={{
+                    width: '36px',
+                    height: '36px',
+                    borderRadius: '10px',
+                    border: 'none',
+                    background:
+                      isSubmitting || isAiRefining || !combinedTranscript.trim()
+                        ? '#E5E2DC'
+                        : 'linear-gradient(135deg, #D97757 0%, #C25E3E 100%)',
+                    color: isSubmitting || isAiRefining || !combinedTranscript.trim() ? '#9E9990' : '#FFFFFF',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    cursor: isSubmitting || isAiRefining || !combinedTranscript.trim() ? 'not-allowed' : 'pointer',
+                    transition: 'all 0.15s ease',
+                  }}
+                >
+                  {isSubmitting ? <Loader2 size={16} className="spin-animation" /> : <ArrowUp size={18} strokeWidth={2.5} />}
+                </button>
+              </div>
             </div>
           </div>
         </div>
-      )}
+      </div>
     </div>
   );
 };

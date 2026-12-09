@@ -107,6 +107,8 @@ interface AppContextType {
   setShowMorningDigestModal: (show: boolean) => void;
   isCreateTaskModalOpen: boolean;
   setIsCreateTaskModalOpen: (open: boolean) => void;
+  isCeoVoiceModalOpen: boolean;
+  setIsCeoVoiceModalOpen: (open: boolean) => void;
   isExportModalOpen: boolean;
   setIsExportModalOpen: (open: boolean) => void;
   runNightlyRolloverSimulation: () => void;
@@ -174,6 +176,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const viewingAuditForTaskId = canViewAuditTrail(currentUser) ? rawViewingAuditForTaskId : null;
   const [showMorningDigestModal, setShowMorningDigestModal] = useState(false);
   const [isCreateTaskModalOpen, setIsCreateTaskModalOpen] = useState(false);
+  const [isCeoVoiceModalOpen, setIsCeoVoiceModalOpen] = useState(false);
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   const [dbStatus, setDbStatus] = useState<DBStatus>('connecting');
   const [inAppNotifications, setInAppNotifications] = useState<InAppNotification[]>([]);
@@ -3539,6 +3542,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setShowMorningDigestModal,
         isCreateTaskModalOpen,
         setIsCreateTaskModalOpen,
+        isCeoVoiceModalOpen,
+        setIsCeoVoiceModalOpen,
         isExportModalOpen,
         setIsExportModalOpen,
         runNightlyRolloverSimulation,

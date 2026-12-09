@@ -827,9 +827,6 @@ export default function Home() {
                 )}
               </div>
 
-              {/* Executive CEO Voice Assignment Bar (Strictly Mr. Sukh Sagar) */}
-              {isCeoMonitoring && <CeoVoiceAssignBar />}
-
               {/* Single-Column AI Quick Task Paste & Sync (Employees) */}
               {!isCeoMonitoring && <SmartTaskPasteBox />}
 
@@ -1107,6 +1104,7 @@ export default function Home() {
       {viewingAuditForTaskId && canAccessAudit && <AuditTrailModal />}
       <MorningDigestPreviewModal />
       {isCreateTaskModalOpen && <CreateTaskModal />}
+      {isCeoMonitoring && <CeoVoiceAssignBar />}
       <EnterpriseExportModal
         isOpen={isExportModalOpen}
         onClose={() => setIsExportModalOpen(false)}

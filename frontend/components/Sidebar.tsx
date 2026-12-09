@@ -16,7 +16,8 @@ import {
   LogOut,
   Trash2,
   CalendarDays,
-  Globe
+  Globe,
+  Mic
 } from 'lucide-react';
 import { getTodayStr, getTomorrowStr, formatDateDisplay, formatDateDayMonth, isTaskForDate, getTaskDates } from '@/shared/lib/dateUtils';
 import { isCeoUser, isStrictCeo, canAccessWorkflows, canAccessAdminHr, canViewAuditTrail } from '@/shared/lib/rosterData';
@@ -41,6 +42,7 @@ export const Sidebar: React.FC = () => {
     setBannerNotification,
     setIsAuthModalOpen,
     setAuthModalInitialMode,
+    setIsCeoVoiceModalOpen,
     refreshFromDB
   } = useApp();
 
@@ -268,6 +270,39 @@ export const Sidebar: React.FC = () => {
             })}
           </div>
         </div>
+
+        {/* CEO Voice Assign Task Button (Strictly Mr. Sukh Sagar, directly below Calendar) */}
+        {isStrictCeoUser && (
+          <button
+            type="button"
+            onClick={() => {
+              setIsCeoVoiceModalOpen(true);
+              closeSidebar();
+            }}
+            style={{
+              width: '100%',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '8px',
+              padding: '10px 12px',
+              marginBottom: '0.75rem',
+              borderRadius: '10px',
+              border: '1px solid #d97757',
+              background: 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)',
+              color: '#ffffff',
+              fontSize: '0.8rem',
+              fontWeight: 800,
+              cursor: 'pointer',
+              boxShadow: '0 2px 8px rgba(37, 99, 235, 0.25)',
+              transition: 'all 0.15s ease',
+            }}
+            title="Open AI Voice & Text Assistant to assign tasks in real time"
+          >
+            <Mic size={15} />
+            <span>Voice Assign a Task</span>
+          </button>
+        )}
 
         {/* Filter Shortcuts: Synchronized to Today, Tomorrow & Pending/Overdue in real time */}
         {(() => {
