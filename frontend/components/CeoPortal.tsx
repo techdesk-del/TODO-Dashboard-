@@ -7,6 +7,7 @@ import { isCeoUser, isStrictCeo, getCanonicalDepartment } from '@/shared/lib/ros
 import { getTodayStr, formatDateDisplay, formatDateShort, formatCreationDate } from '@/shared/lib/dateUtils';
 import { Task, TeamMember } from '@/types';
 import { TaskCard } from '@/components/TaskCard';
+import { CeoVoiceAssignBar } from '@/components/CeoVoiceAssignBar';
 import {
   LayoutDashboard,
   FileText,
@@ -529,6 +530,9 @@ export const CeoPortal: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {/* Executive Voice Task Assignment (Strictly Mr. Sukh Sagar) */}
+      <CeoVoiceAssignBar />
 
       {/* ─────────────────────────────────────────────────────────────
           2. EXECUTIVE KPI CARDS (4-CARD GRID)

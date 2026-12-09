@@ -9,6 +9,7 @@ import { Sidebar } from '@/components/Sidebar';
 import { TaskCard } from '@/components/TaskCard';
 import { VoiceInputBar } from '@/components/VoiceInputBar';
 import { SmartTaskPasteBox } from '@/components/SmartTaskPasteBox';
+import { CeoVoiceAssignBar } from '@/components/CeoVoiceAssignBar';
 import { CeoPortal } from '@/components/CeoPortal';
 import { CalendarView } from '@/components/CalendarView';
 import { AdminHrPortal } from '@/components/AdminHrPortal';
@@ -825,6 +826,9 @@ export default function Home() {
                   </div>
                 )}
               </div>
+
+              {/* Executive CEO Voice Assignment Bar (Strictly Mr. Sukh Sagar) */}
+              {isCeoMonitoring && <CeoVoiceAssignBar />}
 
               {/* Single-Column AI Quick Task Paste & Sync (Employees) */}
               {!isCeoMonitoring && <SmartTaskPasteBox />}
