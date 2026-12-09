@@ -8,6 +8,7 @@ import { Header } from '@/components/Header';
 import { Sidebar } from '@/components/Sidebar';
 import { TaskCard } from '@/components/TaskCard';
 import { VoiceInputBar } from '@/components/VoiceInputBar';
+import { SmartTaskPasteBox } from '@/components/SmartTaskPasteBox';
 import { CeoPortal } from '@/components/CeoPortal';
 import { CalendarView } from '@/components/CalendarView';
 import { AdminHrPortal } from '@/components/AdminHrPortal';
@@ -824,6 +825,9 @@ export default function Home() {
                   </div>
                 )}
               </div>
+
+              {/* Single-Column AI Quick Task Paste & Sync (Employees) */}
+              {!isCeoMonitoring && <SmartTaskPasteBox />}
 
               {/* Task Cards List (Slide 4, 7, 8) */}
               <div className="task-cards-list">
