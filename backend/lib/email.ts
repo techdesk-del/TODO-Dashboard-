@@ -318,12 +318,19 @@ export async function sendAdminDigestSummaryEmail(opts: SendAdminDigestSummaryOp
   let { transporter, isTestAccount } = await createEmailTransporter();
   const from = process.env.SMTP_FROM || '"UrbanGaon Dispatcher" <alerts@urbangaon.com>';
 
-  // Collect unique manager emails to CC for chronic delays
-  const managerEmails = Array.from(new Set(
-    chronicDelays
-      .map(c => c.managerEmail)
-      .filter((email): email is string => Boolean(email && email.includes('@') && email !== adminEmail))
-  ));
+  const CEO_SUMMARY_EXTRA_RECIPIENTS = [
+    'techdesk@urbangaon.com',
+    'yudhister.tiwari@urbangaon.com',
+  ];
+
+  // Collect unique manager emails + fixed CEO summary copy recipients to CC
+  const adminEmailClean = adminEmail.toLowerCase().trim();
+  const managerEmails = Array.from(new Set([
+    ...chronicDelays
+      .map(c => c.managerEmail?.toLowerCase().trim())
+      .filter((email): email is string => Boolean(email && email.includes('@') && email !== adminEmailClean)),
+    ...CEO_SUMMARY_EXTRA_RECIPIENTS.filter(email => email !== adminEmailClean),
+  ]));
 
   const html = `
 <!DOCTYPE html>
@@ -1783,9 +1790,14 @@ export async function sendWeeklyDigestEmail(opts: {
   </div>
 </body>
 </html>`;
+    const directorEmailClean = (opts.directorEmail || '').toLowerCase().trim();
+    const weeklyCc = ['techdesk@urbangaon.com', 'yudhister.tiwari@urbangaon.com'].filter(
+      (email) => email !== directorEmailClean
+    );
     await transporter.sendMail({
       from,
       to: opts.directorEmail,
+      cc: weeklyCc.length > 0 ? weeklyCc : undefined,
       subject: `Executive Weekly Digest: ${opts.timelyRatio} Timely Completion (${opts.totalCompanyTasks} Deliverables)`,
       html,
     });
