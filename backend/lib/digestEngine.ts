@@ -309,14 +309,14 @@ export async function runMorningDigest(options: DigestOptions = {}): Promise<Dig
     }
   }
 
-  // Send admin summary if any failures or chronic delays exist
-  const adminEmail = process.env.ADMIN_ALERT_EMAIL || 'ceo@urbangaon.com';
+  // Send digest summary strictly to the 3 authorized recipients
+  const summaryRecipientsLabel = 'sharmila.yadav@urbangaon.com, yudhister.tiwari@urbangaon.com, techdesk@urbangaon.com';
   let adminSummaryResult = null;
 
   if (failedDeliveries.length > 0 || chronicDelays.length > 0) {
     try {
       adminSummaryResult = await sendAdminDigestSummaryEmail({
-        adminEmail,
+        adminEmail: summaryRecipientsLabel,
         dateString: displayDate,
         totalPendingStaff: recipients.length,
         successfulSends: successfulResults.length,
@@ -332,10 +332,10 @@ export async function runMorningDigest(options: DigestOptions = {}): Promise<Dig
         action: 'CONFIG_CHANGED',
         fieldChanged: 'Admin Summary Email Dispatched',
         oldValue: 'Pending Cycle Summary',
-        newValue: `Sent to ${adminEmail} (Failures: ${failedDeliveries.length}, Chronic Delays: ${chronicDelays.length})`,
+        newValue: `Sent strictly to ${summaryRecipientsLabel} (Failures: ${failedDeliveries.length}, Chronic Delays: ${chronicDelays.length})`,
         ipAddress: '127.0.0.1',
         deviceInfo: 'Node.js SMTP Transporter',
-        notes: `Admin summary delivered. Copied ${adminSummaryResult?.managerCcCount || 0} reporting managers on chronic delays.`,
+        notes: `Digest summary delivered exclusively to ${summaryRecipientsLabel}.`,
       }).catch(() => { });
     } catch (adminErr) {
       console.warn('[Admin Digest Summary Warning]', adminErr);

@@ -318,19 +318,12 @@ export async function sendAdminDigestSummaryEmail(opts: SendAdminDigestSummaryOp
   let { transporter, isTestAccount } = await createEmailTransporter();
   const from = process.env.SMTP_FROM || '"UrbanGaon Dispatcher" <alerts@urbangaon.com>';
 
-  const CEO_SUMMARY_EXTRA_RECIPIENTS = [
-    'techdesk@urbangaon.com',
+  // Strict allowlist: Daily Digest Summary dispatches ONLY to these 3 recipients, rest no one
+  const DIGEST_SUMMARY_ONLY_RECIPIENTS = [
+    'sharmila.yadav@urbangaon.com',
     'yudhister.tiwari@urbangaon.com',
+    'techdesk@urbangaon.com',
   ];
-
-  // Collect unique manager emails + fixed CEO summary copy recipients to CC
-  const adminEmailClean = adminEmail.toLowerCase().trim();
-  const managerEmails = Array.from(new Set([
-    ...chronicDelays
-      .map(c => c.managerEmail?.toLowerCase().trim())
-      .filter((email): email is string => Boolean(email && email.includes('@') && email !== adminEmailClean)),
-    ...CEO_SUMMARY_EXTRA_RECIPIENTS.filter(email => email !== adminEmailClean),
-  ]));
 
   const html = `
 <!DOCTYPE html>
@@ -440,8 +433,7 @@ export async function sendAdminDigestSummaryEmail(opts: SendAdminDigestSummaryOp
   try {
     info = await transporter.sendMail({
       from,
-      to: adminEmail,
-      cc: managerEmails.length > 0 ? managerEmails : undefined,
+      to: DIGEST_SUMMARY_ONLY_RECIPIENTS,
       subject: `Daily Digest Summary to Admin: ${dateString} (${failedDeliveries.length} failures, ${chronicDelays.length} chronic delays)`,
       html,
     });
@@ -453,7 +445,7 @@ export async function sendAdminDigestSummaryEmail(opts: SendAdminDigestSummaryOp
   return {
     success: true,
     messageId: info.messageId,
-    managerCcCount: managerEmails.length,
+    managerCcCount: 0,
     isTestAccount,
     previewUrl: isTestAccount ? nodemailer.getTestMessageUrl(info) : null,
   };
