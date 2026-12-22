@@ -158,15 +158,35 @@ const projectOptions = React.useMemo(() => {
       resolvedDept = 'Talent';
       resolvedProject = 'HR & Talent Operations';
     }
-    // 3. AI & IT Operations (Software, Systems, Cloud, Tech, Developers)
+    // 3. Civil & Site Infrastructure (checked BEFORE AI & IT so Civil Engineer maps strictly to Civil)
     else if (
-      rawDept.includes('ai') ||
+      rawDept.includes('civil') ||
+      rawDept.includes('site') ||
+      rawDept.includes('const') ||
+      rawDept.includes('infra') ||
+      rawDesig.includes('civil') ||
+      rawDesig.includes('site engineer') ||
+      userId === 'mem-4' ||
+      userId === 'UG00017' ||
+      userId === 'usr-1791978627510-808' ||
+      userEmail.includes('ayaz') ||
+      userEmail.includes('vishvendra')
+    ) {
+      resolvedDept = 'Civil';
+      resolvedProject = 'Site Development & Civil';
+    }
+    // 4. AI & IT Operations (strict word boundaries)
+    else if (
+      /\bai\b/i.test(rawDept) ||
+      /\bit\b/i.test(rawDept) ||
       rawDept.includes('tech') ||
       rawDept.includes('software') ||
       rawDept.includes('developer') ||
-      rawDept.includes('engineer') ||
-      /(it|ai|tech|developer|software|cloud|systems)/i.test(rawDept) ||
-      /(it|ai|developer|engineer|software|techdesk)/i.test(rawDesig) ||
+      /\bai\b/i.test(rawDesig) ||
+      /\bit\b/i.test(rawDesig) ||
+      rawDesig.includes('tech') ||
+      rawDesig.includes('developer') ||
+      rawDesig.includes('software') ||
       userId === 'mem-12' ||
       userEmail.includes('techdesk') ||
       userEmail.includes('aakash')

@@ -397,19 +397,39 @@ export function getCanonicalDepartment(
     return 'Legal';
   }
 
-  // 2. AI & IT Operations (Software, Systems, Cloud, Tech, Developers, Aakash Das)
+  // 2. Civil & Site Infrastructure (checked BEFORE AI & IT so "Civil Engineer" never matches AI & IT)
   if (
-    rawDept.includes('ai') ||
+    rawDept.includes('civil') ||
+    rawDept.includes('site') ||
+    rawDept.includes('const') ||
+    rawDept.includes('infra') ||
+    rawDesig.includes('civil') ||
+    rawDesig.includes('site engineer') ||
+    rawEmail.includes('civil') ||
+    rawEmail.includes('ayaz') ||
+    rawEmail.includes('vishvendra') ||
+    rawId === 'mem-4' ||
+    rawId === 'UG00017' ||
+    rawId === 'usr-1791978627510-808'
+  ) {
+    return 'Civil';
+  }
+
+  // 3. AI & IT Operations (word-boundary checks so "Civil Engineer" / "Site" / "Audit" never false-match)
+  if (
+    /\bai\b/i.test(rawDept) ||
+    /\bit\b/i.test(rawDept) ||
     rawDept.includes('tech') ||
     rawDept.includes('software') ||
     rawDept.includes('developer') ||
-    rawDept.includes('engineer') ||
-    rawDept.includes('it') ||
-    rawDesig.includes('ai') ||
+    /\bai\b/i.test(rawDesig) ||
+    /\bit\b/i.test(rawDesig) ||
     rawDesig.includes('tech') ||
     rawDesig.includes('developer') ||
     rawDesig.includes('software') ||
-    rawDesig.includes('engineer') ||
+    rawDesig.includes('ai engineer') ||
+    rawDesig.includes('software engineer') ||
+    rawDesig.includes('it engineer') ||
     rawEmail.includes('techdesk') ||
     rawEmail.includes('aakash') ||
     rawId === 'mem-12'
@@ -472,23 +492,7 @@ export function getCanonicalDepartment(
 
 
 
-  // 6. Civil & Site Infrastructure (Civil, Construction, Site, Architecture, Ayaz, Vishvendra)
-  if (
-    rawDept.includes('civil') ||
-    rawDept.includes('site') ||
-    rawDept.includes('const') ||
-    rawDept.includes('infra') ||
-    rawDesig.includes('civil') ||
-    rawEmail.includes('civil') ||
-    rawEmail.includes('ayaz') ||
-    rawEmail.includes('vishvendra') ||
-    rawId === 'mem-4' ||
-    rawId === 'usr-1791978627510-808'
-  ) {
-    return 'Civil';
-  }
-
-  // 7. Accounts & Finance (Accounts, Finance, Tax, Billing, Audit, Pratap)
+  // 6. Accounts & Finance (Accounts, Finance, Tax, Billing, Audit, Pratap)
   if (
     rawDept.includes('account') ||
     rawDept.includes('finance') ||

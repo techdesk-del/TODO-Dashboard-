@@ -9,7 +9,7 @@ import { soundEngine } from '@/frontend/lib/sound';
 import type { TaskPriority } from '@/types';
 import {
   Mic,
-  MicOff,
+  Square,
   Sparkles,
   ArrowUp,
   Calendar,
@@ -49,29 +49,10 @@ function getTimeGreeting(): string {
   return 'Good evening';
 }
 
-/**
- * Merges two speech segments while deduplicating any overlapping tail/head words
- * (prevents Chrome/Android Web Speech API stutter on fast speech or auto-restarts).
- */
-function mergeSpeechSegments(prev: string, next: string): string {
-  const a = prev.trim();
-  const b = next.trim();
-  if (!a) return b;
-  if (!b) return a;
-  if (a.toLowerCase().endsWith(b.toLowerCase())) return a;
-  if (b.toLowerCase().startsWith(a.toLowerCase())) return b;
-
-  const aWords = a.split(/\s+/);
-  const bWords = b.split(/\s+/);
-  const maxOverlap = Math.min(6, aWords.length, bWords.length);
-  for (let len = maxOverlap; len >= 1; len--) {
-    const aTail = aWords.slice(-len).join(' ').toLowerCase();
-    const bHead = bWords.slice(0, len).join(' ').toLowerCase();
-    if (aTail === bHead) {
-      return [...aWords, ...bWords.slice(len)].join(' ');
-    }
-  }
-  return `${a} ${b}`;
+function formatDuration(sec: number): string {
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
 }
 
 async function blobToBase64(blob: Blob): Promise<string> {
@@ -105,13 +86,13 @@ export const CeoVoiceAssignBar: React.FC = () => {
   );
 
   const [transcript, setTranscript] = useState('');
-  const [interimText, setInterimText] = useState('');
-  const [alternatives, setAlternatives] = useState<string[]>([]);
   const [voiceLang, setVoiceLang] = useState<'en-IN' | 'hi-IN'>('en-IN');
-  const [isListening, setIsListening] = useState(false);
-  const [speechSupported, setSpeechSupported] = useState(true);
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordSeconds, setRecordSeconds] = useState(0);
+  const [audioLevels, setAudioLevels] = useState<number[]>(Array(12).fill(0.15));
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isAiRefining, setIsAiRefining] = useState(false);
+  const [isAiProcessing, setIsAiProcessing] = useState(false);
+  const [aiStatusText, setAiStatusText] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [assignedHistory, setAssignedHistory] = useState<AssignedHistoryEntry[]>([]);
 
@@ -125,25 +106,23 @@ export const CeoVoiceAssignBar: React.FC = () => {
   const [dueTime, setDueTime] = useState('05:00 PM');
   const [priority, setPriority] = useState<TaskPriority>('HIGH');
 
-  // Bulletproof refs for zero-drop, zero-duplicate speech capture + raw audio recording
+  const [voiceEngine, setVoiceEngine] = useState<'cloud' | 'browser'>('cloud');
   const recognitionRef = useRef<any>(null);
-  const isListeningRef = useRef(false);
-  const priorSessionsTextRef = useRef('');
-  const currentSessionFinalRef = useRef('');
-  const lastInterimRef = useRef('');
-  const restartTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isBrowserListeningRef = useRef(false);
+  const priorBrowserTextRef = useRef('');
+  const lastBrowserInterimRef = useRef('');
+
+  // Exclusive studio audio capture refs (ZERO contention with browser SpeechRecognition!)
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-  const audioChunksRef = useRef<Blob[]>([]);
   const mediaStreamRef = useRef<MediaStream | null>(null);
-  const skipNextLocalOverwriteRef = useRef(false);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const animFrameRef = useRef<number | null>(null);
+  const timerIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const skipNextLocalParseRef = useRef(false);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
-  const combinedTranscript = useMemo(() => {
-    return mergeSpeechSegments(transcript, interimText);
-  }, [transcript, interimText]);
-
-  // Apply AI server result cleanly to state
-  const applyAiRefinedResult = (data: {
+  const applyParsedData = (data: {
     transcript?: string;
     title?: string;
     notes?: string;
@@ -152,13 +131,9 @@ export const CeoVoiceAssignBar: React.FC = () => {
     time?: string;
     priority?: TaskPriority;
   }) => {
-    skipNextLocalOverwriteRef.current = true;
+    skipNextLocalParseRef.current = true;
     if (data.transcript && data.transcript.trim()) {
-      priorSessionsTextRef.current = data.transcript.trim();
-      currentSessionFinalRef.current = '';
-      lastInterimRef.current = '';
       setTranscript(data.transcript.trim());
-      setInterimText('');
     }
     if (data.title) setTaskTitle(data.title);
     if (typeof data.notes === 'string') setTaskNotes(data.notes);
@@ -176,25 +151,55 @@ export const CeoVoiceAssignBar: React.FC = () => {
     if (data.priority) setPriority(data.priority);
   };
 
-  // Call Gemini Multimodal / Semantic Distiller (accepts raw audio OR text)
-  const runGeminiVoiceDistiller = async (textHint: string, audioBlob?: Blob | null) => {
-    if (!audioBlob && textHint.trim().length < 8) return;
-    setIsAiRefining(true);
+  const cleanupAudioHardware = () => {
+    if (animFrameRef.current) {
+      cancelAnimationFrame(animFrameRef.current);
+      animFrameRef.current = null;
+    }
+    if (timerIntervalRef.current) {
+      clearInterval(timerIntervalRef.current);
+      timerIntervalRef.current = null;
+    }
+    try {
+      audioCtxRef.current?.close();
+    } catch { }
+    audioCtxRef.current = null;
+    try {
+      mediaStreamRef.current?.getTracks().forEach((t) => t.stop());
+    } catch { }
+    mediaStreamRef.current = null;
+    mediaRecorderRef.current = null;
+    setAudioLevels(Array(12).fill(0.15));
+  };
+
+  // Send recorded audio or typed text to Gemini 2.5 Flash Multimodal API
+  const processWithGeminiAI = async (opts: { audioBlob?: Blob; text?: string }) => {
+    setIsAiProcessing(true);
+    setAiStatusText(opts.audioBlob ? 'Listening & transcribing your voice with AI...' : 'AI distilling your directive...');
+    setErrorMsg(null);
+
     try {
       let audioBase64 = '';
       let mimeType = 'audio/webm';
-      if (audioBlob && audioBlob.size > 800 && audioBlob.size < 4.5 * 1024 * 1024) {
-        audioBase64 = await blobToBase64(audioBlob);
-        mimeType = audioBlob.type || 'audio/webm';
+      if (opts.audioBlob) {
+        if (opts.audioBlob.size < 400) {
+          setErrorMsg('Recording was too short. Please tap the mic, speak your full task, then tap Stop.');
+          setIsAiProcessing(false);
+          setAiStatusText('');
+          return;
+        }
+        audioBase64 = await blobToBase64(opts.audioBlob);
+        mimeType = opts.audioBlob.type || 'audio/webm';
       }
 
       const res = await fetch('/api/ai/ceo-voice', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          transcript: textHint,
           audioBase64: audioBase64 || undefined,
           mimeType,
+          language: voiceLang,
+          transcript: opts.text || '',
           employees: eligibleEmployees.map((e) => ({
             id: e.id,
             name: e.name,
@@ -203,194 +208,285 @@ export const CeoVoiceAssignBar: React.FC = () => {
           })),
         }),
       });
+
       const json = await res.json().catch(() => null);
-      if (json?.success && !json.fallback && json.data) {
-        applyAiRefinedResult(json.data);
+
+      if (json && json.success === false && json.error) {
+        setErrorMsg(json.error);
+        return;
       }
-    } catch {
-      // Graceful fallback — instant local distiller already populated fields
+
+      if (json?.success && !json.fallback && json.data) {
+        applyParsedData(json.data);
+      } else if (opts.audioBlob) {
+        // Cloud Gemini key invalid or unavailable -> automatically switch to live Browser Voice Mode (zero mic contention)
+        setVoiceEngine('browser');
+        setErrorMsg(
+          json?.authError
+            ? 'Gemini API key in .env is invalid/expired (needs an AIza... key from aistudio.google.com/apikey). Switched to Instant Browser Voice Mode — tap the Mic again to speak!'
+            : 'Cloud Gemini AI unavailable. Switched to Instant Browser Voice Mode — tap the Mic again to speak!'
+        );
+      }
+    } catch (err) {
+      console.error('[CeoVoiceAssignBar AI Error]', err);
+      if (opts.audioBlob) {
+        setErrorMsg('Network error while transcribing voice. Please try again or type below.');
+      }
     } finally {
-      setIsAiRefining(false);
+      setIsAiProcessing(false);
+      setAiStatusText('');
     }
   };
 
-  const cleanupAudioStream = () => {
-    try {
-      mediaStreamRef.current?.getTracks().forEach((t) => t.stop());
-    } catch { }
-    mediaStreamRef.current = null;
-    mediaRecorderRef.current = null;
-  };
-
-  const stopListening = (processRecordedAudio = false) => {
-    isListeningRef.current = false;
-    setIsListening(false);
-    if (restartTimerRef.current) clearTimeout(restartTimerRef.current);
-
-    // Promote any uncommitted slow-speech interim words so NOTHING is ever lost!
-    const finalMerged = mergeSpeechSegments(
-      mergeSpeechSegments(priorSessionsTextRef.current, currentSessionFinalRef.current),
-      lastInterimRef.current
-    );
-    priorSessionsTextRef.current = finalMerged;
-    currentSessionFinalRef.current = '';
-    lastInterimRef.current = '';
-    setTranscript(finalMerged);
-    setInterimText('');
-
-    try {
-      recognitionRef.current?.stop();
-    } catch { }
-
+  const stopRecording = (shouldTranscribe: boolean) => {
+    setIsRecording(false);
     const mr = mediaRecorderRef.current;
+
     if (mr && mr.state !== 'inactive') {
       mr.onstop = () => {
         const chunks = audioChunksRef.current;
         audioChunksRef.current = [];
         const mime = mr.mimeType || 'audio/webm';
-        cleanupAudioStream();
-        if (processRecordedAudio && chunks.length > 0) {
+        cleanupAudioHardware();
+        if (shouldTranscribe && chunks.length > 0) {
           const blob = new Blob(chunks, { type: mime });
-          void runGeminiVoiceDistiller(finalMerged, blob);
+          void processWithGeminiAI({ audioBlob: blob });
         }
       };
       try {
         mr.stop();
       } catch {
-        cleanupAudioStream();
+        cleanupAudioHardware();
       }
     } else {
-      cleanupAudioStream();
-      if (processRecordedAudio && finalMerged.trim().length >= 8) {
-        void runGeminiVoiceDistiller(finalMerged, null);
+      cleanupAudioHardware();
+    }
+  };
+
+  const startRecording = async () => {
+    setErrorMsg(null);
+
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      setErrorMsg('Your browser does not support audio recording. Please use Chrome or Edge, or type below.');
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+          channelCount: 1,
+        },
+      });
+      mediaStreamRef.current = stream;
+      audioChunksRef.current = [];
+
+      // Real-time live waveform bars (just like ChatGPT / Claude voice mode!)
+      try {
+        const AudioContextClass = (window as any).AudioContext || (window as any).webkitAudioContext;
+        if (AudioContextClass) {
+          const audioCtx: AudioContext = new AudioContextClass();
+          audioCtxRef.current = audioCtx;
+          const source = audioCtx.createMediaStreamSource(stream);
+          const analyser = audioCtx.createAnalyser();
+          analyser.fftSize = 64;
+          source.connect(analyser);
+          const dataArray = new Uint8Array(analyser.frequencyBinCount);
+
+          const updateWaveform = () => {
+            if (!mediaStreamRef.current) return;
+            analyser.getByteFrequencyData(dataArray);
+            const bars: number[] = [];
+            for (let i = 0; i < 12; i++) {
+              const val = dataArray[i * 2] || 0;
+              bars.push(Math.max(0.15, Math.min(1, val / 170)));
+            }
+            setAudioLevels(bars);
+            animFrameRef.current = requestAnimationFrame(updateWaveform);
+          };
+          animFrameRef.current = requestAnimationFrame(updateWaveform);
+        }
+      } catch {
+        // Waveform optional; recording still works cleanly
+      }
+
+      const preferredMime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+        ? 'audio/webm;codecs=opus'
+        : MediaRecorder.isTypeSupported('audio/webm')
+          ? 'audio/webm'
+          : MediaRecorder.isTypeSupported('audio/mp4')
+            ? 'audio/mp4'
+            : '';
+
+      const recorder = preferredMime
+        ? new MediaRecorder(stream, { mimeType: preferredMime, audioBitsPerSecond: 64000 })
+        : new MediaRecorder(stream);
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) {
+          audioChunksRef.current.push(ev.data);
+        }
+      };
+
+      recorder.start(250);
+      mediaRecorderRef.current = recorder;
+      setRecordSeconds(0);
+      setIsRecording(true);
+      timerIntervalRef.current = setInterval(() => {
+        setRecordSeconds((s) => s + 1);
+      }, 1000);
+    } catch (err: any) {
+      cleanupAudioHardware();
+      if (err?.name === 'NotAllowedError' || err?.name === 'PermissionDeniedError') {
+        setErrorMsg('Microphone permission denied. Please click the lock icon in your browser address bar and allow Microphone access.');
+      } else if (err?.name === 'NotFoundError') {
+        setErrorMsg('No microphone found on this device. Please connect a mic or type your task below.');
+      } else {
+        setErrorMsg('Could not start microphone. Please try again.');
+      }
+    }
+  };
+
+  const stopBrowserRecognition = () => {
+    isBrowserListeningRef.current = false;
+    setIsRecording(false);
+    if (timerIntervalRef.current) {
+      clearInterval(timerIntervalRef.current);
+      timerIntervalRef.current = null;
+    }
+    const finalMerged = `${priorBrowserTextRef.current} ${lastBrowserInterimRef.current}`.replace(/\s+/g, ' ').trim();
+    if (finalMerged) {
+      priorBrowserTextRef.current = finalMerged;
+      lastBrowserInterimRef.current = '';
+      setTranscript(finalMerged);
+    }
+    try {
+      recognitionRef.current?.stop();
+    } catch { }
+  };
+
+  const startBrowserRecognition = () => {
+    const SpeechRecognition =
+      typeof window !== 'undefined' &&
+      ((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
+    if (!SpeechRecognition) {
+      setErrorMsg('Browser speech recognition is not supported here. Please update GEMINI_API_KEY in .env or type below.');
+      return;
+    }
+    setErrorMsg(null);
+    priorBrowserTextRef.current = '';
+    lastBrowserInterimRef.current = '';
+    setTranscript('');
+
+    const rec = new SpeechRecognition();
+    rec.continuous = true;
+    rec.interimResults = true;
+    rec.lang = voiceLang;
+
+    rec.onresult = (event: any) => {
+      let sessionFinal = '';
+      let sessionInterim = '';
+      for (let i = 0; i < event.results.length; i++) {
+        const txt = String(event.results[i][0]?.transcript || '').trim();
+        if (!txt) continue;
+        if (event.results[i].isFinal) {
+          sessionFinal = sessionFinal ? `${sessionFinal} ${txt}` : txt;
+        } else {
+          sessionInterim = sessionInterim ? `${sessionInterim} ${txt}` : txt;
+        }
+      }
+      lastBrowserInterimRef.current = sessionInterim;
+      const merged = `${priorBrowserTextRef.current} ${sessionFinal} ${sessionInterim}`.replace(/\s+/g, ' ').trim();
+      setTranscript(merged);
+    };
+
+    rec.onerror = (ev: any) => {
+      if (ev?.error === 'not-allowed') {
+        setErrorMsg('Microphone permission denied. Please allow mic access in your browser.');
+        stopBrowserRecognition();
+      }
+    };
+
+    rec.onend = () => {
+      if (lastBrowserInterimRef.current) {
+        priorBrowserTextRef.current = `${priorBrowserTextRef.current} ${lastBrowserInterimRef.current}`.replace(/\s+/g, ' ').trim();
+        lastBrowserInterimRef.current = '';
+      }
+      if (isBrowserListeningRef.current) {
+        try {
+          rec.start();
+        } catch {
+          isBrowserListeningRef.current = false;
+          setIsRecording(false);
+        }
+      } else {
+        setIsRecording(false);
+      }
+    };
+
+    recognitionRef.current = rec;
+    isBrowserListeningRef.current = true;
+    setRecordSeconds(0);
+    setIsRecording(true);
+    timerIntervalRef.current = setInterval(() => setRecordSeconds((s) => s + 1), 1000);
+    try {
+      rec.start();
+    } catch {
+      stopBrowserRecognition();
+    }
+  };
+
+  const handleToggleMic = () => {
+    if (isRecording) {
+      if (voiceEngine === 'browser') {
+        stopBrowserRecognition();
+      } else {
+        stopRecording(true);
+      }
+    } else {
+      if (voiceEngine === 'browser') {
+        startBrowserRecognition();
+      } else {
+        void startRecording();
       }
     }
   };
 
   const handleClose = () => {
-    stopListening(false);
+    if (voiceEngine === 'browser') {
+      stopBrowserRecognition();
+    } else {
+      stopRecording(false);
+    }
     setIsCeoVoiceModalOpen(false);
   };
 
-  // Close on Escape key when modal is open
+  // Close on Escape key & cleanup on unmount
   useEffect(() => {
     if (!isCeoVoiceModalOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        handleClose();
-      }
+      if (e.key === 'Escape') handleClose();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isCeoVoiceModalOpen]);
 
-  // Initialize Web Speech API with full 0..N-1 session rebuild (zero duplicates + zero slow-pause drops)
   useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const SpeechRecognition =
-      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-    if (!SpeechRecognition) {
-      setSpeechSupported(false);
-      return;
-    }
-
-    const rec = new SpeechRecognition();
-    rec.continuous = true;
-    rec.interimResults = true;
-    rec.maxAlternatives = 3;
-    rec.lang = voiceLang;
-
-    rec.onresult = (event: any) => {
-      // Rebuild ENTIRE current session from index 0 (eliminates Chrome/Android duplicate-word bugs!)
-      let sessionFinal = '';
-      let sessionInterim = '';
-      const altHypotheses: string[] = [];
-
-      for (let i = 0; i < event.results.length; i++) {
-        const res = event.results[i];
-        const topText = String(res[0]?.transcript || '').trim();
-        if (!topText) continue;
-        for (let a = 1; a < Math.min(res.length, 3); a++) {
-          const altText = String(res[a]?.transcript || '').trim();
-          if (altText) altHypotheses.push(altText);
-        }
-        if (res.isFinal) {
-          sessionFinal = mergeSpeechSegments(sessionFinal, topText);
-        } else {
-          sessionInterim = mergeSpeechSegments(sessionInterim, topText);
-        }
-      }
-
-      currentSessionFinalRef.current = sessionFinal;
-      lastInterimRef.current = sessionInterim;
-
-      const committed = mergeSpeechSegments(priorSessionsTextRef.current, sessionFinal);
-      setTranscript(committed);
-      setInterimText(sessionInterim);
-      if (altHypotheses.length > 0) {
-        setAlternatives(altHypotheses);
-      }
-    };
-
-    rec.onerror = (event: any) => {
-      const errCode = event?.error;
-      if (errCode === 'not-allowed' || errCode === 'service-not-allowed') {
-        setErrorMsg('Microphone permission denied. Please allow mic access in your browser.');
-        stopListening(false);
-      } else if (errCode === 'audio-capture') {
-        setErrorMsg('No microphone detected. Check your microphone or type directly below.');
-        stopListening(false);
-      }
-    };
-
-    rec.onend = () => {
-      // CRITICAL: Promote both final AND any pending slow-speech interim words before restart!
-      const merged = mergeSpeechSegments(
-        mergeSpeechSegments(priorSessionsTextRef.current, currentSessionFinalRef.current),
-        lastInterimRef.current
-      );
-      priorSessionsTextRef.current = merged;
-      currentSessionFinalRef.current = '';
-      lastInterimRef.current = '';
-      setTranscript(merged);
-      setInterimText('');
-
-      if (isListeningRef.current) {
-        restartTimerRef.current = setTimeout(() => {
-          if (isListeningRef.current) {
-            try {
-              rec.start();
-            } catch {
-              isListeningRef.current = false;
-              setIsListening(false);
-            }
-          }
-        }, 120);
-      } else {
-        setIsListening(false);
-      }
-    };
-
-    recognitionRef.current = rec;
-
     return () => {
-      if (restartTimerRef.current) clearTimeout(restartTimerRef.current);
-      isListeningRef.current = false;
-      try {
-        rec.stop();
-      } catch { }
-      cleanupAudioStream();
+      cleanupAudioHardware();
     };
-  }, [voiceLang]);
+  }, []);
 
-  // Real-time local distiller + debounced text Gemini refinement when typing (not actively recording)
+  // Local instant parse + debounced Gemini text refinement when typing
   useEffect(() => {
-    if (skipNextLocalOverwriteRef.current) {
-      skipNextLocalOverwriteRef.current = false;
+    if (skipNextLocalParseRef.current) {
+      skipNextLocalParseRef.current = false;
       return;
     }
 
-    if (!combinedTranscript.trim()) {
+    if (!transcript.trim()) {
       setTaskTitle('');
       setTaskNotes('');
       setSelectedAssigneeIds([]);
@@ -400,11 +496,10 @@ export const CeoVoiceAssignBar: React.FC = () => {
       setDueTime('05:00 PM');
       setPriority('HIGH');
       setErrorMsg(null);
-      setIsAiRefining(false);
       return;
     }
 
-    const parsed = parseCeoVoiceCommand(combinedTranscript, eligibleEmployees, alternatives);
+    const parsed = parseCeoVoiceCommand(transcript, eligibleEmployees);
     setTaskTitle(parsed.title);
     setTaskNotes(parsed.notes || '');
     if (parsed.matchedMembers.length > 0) {
@@ -420,93 +515,19 @@ export const CeoVoiceAssignBar: React.FC = () => {
     setPriority(parsed.priority);
     setErrorMsg(null);
 
-    // When typing (mic off), debounce Gemini semantic refinement after 700ms pause
-    if (isListening || combinedTranscript.trim().length < 18) return;
+    if (isRecording || transcript.trim().length < 18) return;
     let cancelled = false;
     const timer = setTimeout(() => {
-      if (!cancelled && !isListeningRef.current) {
-        void runGeminiVoiceDistiller(combinedTranscript, null);
+      if (!cancelled) {
+        void processWithGeminiAI({ text: transcript });
       }
-    }, 700);
+    }, 750);
 
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [combinedTranscript, eligibleEmployees, alternatives, isListening]);
-
-  const toggleListening = async () => {
-    setErrorMsg(null);
-    if (isListeningRef.current) {
-      // Stopping mic -> send full recorded audio to Gemini 2.0 Flash for crystal-clear extraction!
-      stopListening(true);
-      return;
-    }
-
-    priorSessionsTextRef.current = '';
-    currentSessionFinalRef.current = '';
-    lastInterimRef.current = '';
-    audioChunksRef.current = [];
-    setTranscript('');
-    setInterimText('');
-    setAlternatives([]);
-
-    // 1. Start studio-quality MediaRecorder in parallel for Gemini Multimodal Audio
-    try {
-      if (typeof navigator !== 'undefined' && navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined') {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          audio: {
-            echoCancellation: true,
-            noiseSuppression: true,
-            autoGainControl: true,
-          },
-        });
-        mediaStreamRef.current = stream;
-        const preferredMime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
-          ? 'audio/webm;codecs=opus'
-          : MediaRecorder.isTypeSupported('audio/webm')
-            ? 'audio/webm'
-            : MediaRecorder.isTypeSupported('audio/mp4')
-              ? 'audio/mp4'
-              : '';
-        const recorder = preferredMime
-          ? new MediaRecorder(stream, { mimeType: preferredMime })
-          : new MediaRecorder(stream);
-        recorder.ondataavailable = (ev) => {
-          if (ev.data && ev.data.size > 0) {
-            audioChunksRef.current.push(ev.data);
-          }
-        };
-        recorder.start(250);
-        mediaRecorderRef.current = recorder;
-      }
-    } catch (micErr: any) {
-      if (micErr?.name === 'NotAllowedError' || micErr?.name === 'PermissionDeniedError') {
-        setErrorMsg('Microphone permission denied. Please allow mic access in your browser.');
-        return;
-      }
-      // Otherwise continue with Web Speech API alone
-    }
-
-    // 2. Start live Web Speech API for real-time on-screen streaming
-    isListeningRef.current = true;
-    setIsListening(true);
-    if (speechSupported && recognitionRef.current) {
-      try {
-        recognitionRef.current.start();
-      } catch {
-        // MediaRecorder is still capturing audio for Gemini even if SpeechRecognition fails
-      }
-    }
-  };
-
-  const handleManualTranscriptChange = (val: string) => {
-    priorSessionsTextRef.current = val;
-    currentSessionFinalRef.current = '';
-    lastInterimRef.current = '';
-    setTranscript(val);
-    setInterimText('');
-  };
+  }, [transcript, eligibleEmployees, isRecording]);
 
   const handleAddAssignee = (memberId: string) => {
     if (!memberId) return;
@@ -535,21 +556,21 @@ export const CeoVoiceAssignBar: React.FC = () => {
   };
 
   const handleClear = () => {
-    stopListening(false);
-    priorSessionsTextRef.current = '';
-    currentSessionFinalRef.current = '';
-    lastInterimRef.current = '';
+    stopRecording(false);
     setTranscript('');
-    setInterimText('');
-    setAlternatives([]);
+    setTaskTitle('');
     setTaskNotes('');
+    setSelectedAssigneeIds([]);
+    setDepartment('');
+    setProject('General Operations');
     setErrorMsg(null);
   };
 
   const handleAssignNow = async () => {
-    if (isSubmitting) return;
-    if (isListeningRef.current) {
-      stopListening(false);
+    if (isSubmitting || isAiProcessing) return;
+    if (isRecording) {
+      stopRecording(true);
+      return;
     }
 
     const cleanTitle = taskTitle.trim();
@@ -611,10 +632,10 @@ export const CeoVoiceAssignBar: React.FC = () => {
         },
         assignees,
         aiMetadata: {
-          rawTranscript: combinedTranscript,
+          rawTranscript: transcript,
           extractionLatencyMs: 2,
           source: 'voice_nlp' as const,
-          confidenceScore: 0.98,
+          confidenceScore: 0.99,
         },
       };
 
@@ -644,7 +665,7 @@ export const CeoVoiceAssignBar: React.FC = () => {
         ...prev,
         {
           id: savedTask.id || payload.id,
-          prompt: combinedTranscript,
+          prompt: transcript || cleanTitle,
           title: cleanTitle,
           assigneesText: namesList,
           department: resolvedDept,
@@ -659,13 +680,11 @@ export const CeoVoiceAssignBar: React.FC = () => {
         badge: 'Voice Assigned',
       });
 
-      priorSessionsTextRef.current = '';
-      currentSessionFinalRef.current = '';
-      lastInterimRef.current = '';
       setTranscript('');
-      setInterimText('');
-      setAlternatives([]);
+      setTaskTitle('');
       setTaskNotes('');
+      setSelectedAssigneeIds([]);
+      setDepartment('');
     } catch (err: any) {
       console.error('[CeoVoiceAssignModal Error]', err);
       setErrorMsg(err?.message || 'Unable to assign task. Please try again.');
@@ -782,7 +801,7 @@ export const CeoVoiceAssignBar: React.FC = () => {
             gap: '1rem',
           }}
         >
-          {assignedHistory.length === 0 && !combinedTranscript.trim() && !isListening && (
+          {assignedHistory.length === 0 && !transcript.trim() && !isRecording && !isAiProcessing && (
             <div style={{ textAlign: 'center', padding: '1rem 0 0.5rem' }}>
               <div
                 style={{
@@ -826,7 +845,7 @@ export const CeoVoiceAssignBar: React.FC = () => {
                   <button
                     key={i}
                     type="button"
-                    onClick={() => handleManualTranscriptChange(ex)}
+                    onClick={() => setTranscript(ex)}
                     style={{
                       padding: '6px 11px',
                       borderRadius: '999px',
@@ -843,6 +862,87 @@ export const CeoVoiceAssignBar: React.FC = () => {
                   </button>
                 ))}
               </div>
+            </div>
+          )}
+
+          {/* ChatGPT/Claude-Style Live Voice Recording Visualizer */}
+          {isRecording && (
+            <div
+              style={{
+                background: '#FFFFFF',
+                border: '1.5px solid #F5CFC0',
+                borderRadius: '18px',
+                padding: '1.5rem 1.25rem',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: '0.85rem',
+                boxShadow: '0 8px 24px rgba(217, 119, 87, 0.12)',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.82rem', fontWeight: 800, color: '#C25E3E' }}>
+                <span style={{ width: '9px', height: '9px', borderRadius: '50%', background: '#EF4444', display: 'inline-block' }} />
+                <span>Listening... {formatDuration(recordSeconds)}</span>
+              </div>
+
+              {/* Real-time voice-reactive equalizer bars */}
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '5px', height: '44px' }}>
+                {audioLevels.map((lvl, idx) => (
+                  <div
+                    key={idx}
+                    style={{
+                      width: '5px',
+                      height: `${Math.round(8 + lvl * 34)}px`,
+                      borderRadius: '999px',
+                      background: 'linear-gradient(180deg, #D97757 0%, #EF4444 100%)',
+                      transition: 'height 0.06s linear',
+                    }}
+                  />
+                ))}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => (voiceEngine === 'browser' ? stopBrowserRecognition() : stopRecording(true))}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '7px',
+                  padding: '8px 18px',
+                  borderRadius: '999px',
+                  border: 'none',
+                  background: '#EF4444',
+                  color: '#FFFFFF',
+                  fontSize: '0.8rem',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                  boxShadow: '0 4px 12px rgba(239, 68, 68, 0.25)',
+                }}
+              >
+                <Square size={12} fill="#FFFFFF" />
+                <span>Done Speaking — Analyze with AI</span>
+              </button>
+            </div>
+          )}
+
+          {/* AI Transcribing / Processing Indicator */}
+          {isAiProcessing && !isRecording && (
+            <div
+              style={{
+                background: '#FFFFFF',
+                border: '1px solid #E5E2DC',
+                borderRadius: '14px',
+                padding: '1rem 1.25rem',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.65rem',
+                color: '#C25E3E',
+                fontSize: '0.84rem',
+                fontWeight: 700,
+              }}
+            >
+              <Loader2 size={18} className="spin-animation" />
+              <span>{aiStatusText || 'AI analyzing your voice...'}</span>
             </div>
           )}
 
@@ -890,7 +990,7 @@ export const CeoVoiceAssignBar: React.FC = () => {
           ))}
 
           {/* Live AI Parsed Preview Card */}
-          {(combinedTranscript.trim().length > 0 || isAiRefining) && (
+          {!isRecording && !isAiProcessing && (transcript.trim().length > 0 || taskTitle.trim().length > 0) && (
             <div
               style={{
                 background: '#FFFFFF',
@@ -905,14 +1005,8 @@ export const CeoVoiceAssignBar: React.FC = () => {
             >
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
                 <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.76rem', fontWeight: 700, color: '#C25E3E' }}>
-                  {isAiRefining ? <Loader2 size={14} className="spin-animation" /> : <Sparkles size={14} />}
-                  <span>
-                    {isAiRefining
-                      ? 'AI Analyzing Voice & Distilling Task...'
-                      : isListening
-                        ? 'Live Preview — Click Mic to Stop & Finalize with AI'
-                        : 'Ready to Assign — Review or Edit'}
-                  </span>
+                  <Sparkles size={14} />
+                  <span>Ready to Assign — Review or Edit</span>
                 </div>
                 {department && (
                   <span
@@ -1150,10 +1244,10 @@ export const CeoVoiceAssignBar: React.FC = () => {
           <div
             style={{
               background: '#FFFFFF',
-              border: isListening ? '1.5px solid #D97757' : '1px solid #DCD8CF',
+              border: isRecording ? '1.5px solid #D97757' : '1px solid #DCD8CF',
               borderRadius: '18px',
               padding: '0.75rem 0.9rem 0.65rem',
-              boxShadow: isListening
+              boxShadow: isRecording
                 ? '0 6px 24px rgba(217, 119, 87, 0.18)'
                 : '0 6px 24px rgba(15, 23, 42, 0.06)',
               transition: 'all 0.2s ease',
@@ -1162,15 +1256,16 @@ export const CeoVoiceAssignBar: React.FC = () => {
             <textarea
               ref={textareaRef}
               rows={2}
-              value={combinedTranscript}
-              onChange={(e) => handleManualTranscriptChange(e.target.value)}
+              value={transcript}
+              disabled={isRecording}
+              onChange={(e) => setTranscript(e.target.value)}
               placeholder={
-                isListening
-                  ? 'Listening at any pace... Click the red mic when finished so AI finalizes your task...'
+                isRecording
+                  ? 'Recording your voice... Click Stop when finished...'
                   : 'How can I assign a task today? Type or click the mic to speak...'
               }
               onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey && combinedTranscript.trim()) {
+                if (e.key === 'Enter' && !e.shiftKey && (transcript.trim() || taskTitle.trim())) {
                   e.preventDefault();
                   void handleAssignNow();
                 }
@@ -1203,10 +1298,8 @@ export const CeoVoiceAssignBar: React.FC = () => {
               <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
                 <button
                   type="button"
-                  onClick={() => {
-                    if (isListeningRef.current) stopListening(false);
-                    setVoiceLang((prev) => (prev === 'en-IN' ? 'hi-IN' : 'en-IN'));
-                  }}
+                  disabled={isRecording}
+                  onClick={() => setVoiceLang((prev) => (prev === 'en-IN' ? 'hi-IN' : 'en-IN'))}
                   style={{
                     display: 'inline-flex',
                     alignItems: 'center',
@@ -1219,43 +1312,16 @@ export const CeoVoiceAssignBar: React.FC = () => {
                     color: '#4B4840',
                     fontSize: '0.72rem',
                     fontWeight: 700,
-                    cursor: 'pointer',
+                    cursor: isRecording ? 'not-allowed' : 'pointer',
+                    opacity: isRecording ? 0.6 : 1,
                   }}
-                  title="Switch Voice Recognition Language"
+                  title="Switch Voice Language Hint (Indian English / Hindi-Hinglish)"
                 >
                   <Languages size={13} color="#D97757" />
                   <span>{voiceLang === 'en-IN' ? 'EN-IN' : 'HI-IN'}</span>
                 </button>
 
-                {isListening && (
-                  <span
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '5px',
-                      fontSize: '0.72rem',
-                      fontWeight: 700,
-                      color: '#C25E3E',
-                      background: '#FFF4EF',
-                      border: '1px solid #F5CFC0',
-                      padding: '3px 9px',
-                      borderRadius: '999px',
-                    }}
-                  >
-                    <span
-                      style={{
-                        width: '7px',
-                        height: '7px',
-                        borderRadius: '50%',
-                        background: '#EF4444',
-                        display: 'inline-block',
-                      }}
-                    />
-                    Recording Audio + Live Speech...
-                  </span>
-                )}
-
-                {combinedTranscript && !isListening && (
+                {transcript && !isRecording && (
                   <button
                     type="button"
                     onClick={handleClear}
@@ -1277,30 +1343,31 @@ export const CeoVoiceAssignBar: React.FC = () => {
               <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem' }}>
                 <button
                   type="button"
-                  onClick={() => void toggleListening()}
-                  title={isListening ? 'Stop & Analyze Recording with AI' : 'Start Voice Recording'}
+                  onClick={handleToggleMic}
+                  disabled={isAiProcessing}
+                  title={isRecording ? 'Stop & Transcribe with AI' : 'Start Voice Recording'}
                   style={{
                     width: '36px',
                     height: '36px',
                     borderRadius: '10px',
-                    border: isListening ? 'none' : '1px solid #E5E2DC',
-                    background: isListening ? '#EF4444' : '#FAF9F6',
-                    color: isListening ? '#FFFFFF' : '#4B4840',
+                    border: isRecording ? 'none' : '1px solid #E5E2DC',
+                    background: isRecording ? '#EF4444' : '#FAF9F6',
+                    color: isRecording ? '#FFFFFF' : '#4B4840',
                     display: 'inline-flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    cursor: 'pointer',
-                    boxShadow: isListening ? '0 0 0 4px rgba(239, 68, 68, 0.2)' : 'none',
+                    cursor: isAiProcessing ? 'not-allowed' : 'pointer',
+                    boxShadow: isRecording ? '0 0 0 4px rgba(239, 68, 68, 0.2)' : 'none',
                     transition: 'all 0.15s ease',
                   }}
                 >
-                  {isListening ? <MicOff size={16} /> : <Mic size={16} />}
+                  {isRecording ? <Square size={14} fill="#FFFFFF" /> : <Mic size={16} />}
                 </button>
 
                 <button
                   type="button"
                   onClick={handleAssignNow}
-                  disabled={isSubmitting || isAiRefining || !combinedTranscript.trim()}
+                  disabled={isSubmitting || isAiProcessing || (!transcript.trim() && !taskTitle.trim())}
                   title="Assign Task Now"
                   style={{
                     width: '36px',
@@ -1308,14 +1375,20 @@ export const CeoVoiceAssignBar: React.FC = () => {
                     borderRadius: '10px',
                     border: 'none',
                     background:
-                      isSubmitting || isAiRefining || !combinedTranscript.trim()
+                      isSubmitting || isAiProcessing || (!transcript.trim() && !taskTitle.trim())
                         ? '#E5E2DC'
                         : 'linear-gradient(135deg, #D97757 0%, #C25E3E 100%)',
-                    color: isSubmitting || isAiRefining || !combinedTranscript.trim() ? '#9E9990' : '#FFFFFF',
+                    color:
+                      isSubmitting || isAiProcessing || (!transcript.trim() && !taskTitle.trim())
+                        ? '#9E9990'
+                        : '#FFFFFF',
                     display: 'inline-flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    cursor: isSubmitting || isAiRefining || !combinedTranscript.trim() ? 'not-allowed' : 'pointer',
+                    cursor:
+                      isSubmitting || isAiProcessing || (!transcript.trim() && !taskTitle.trim())
+                        ? 'not-allowed'
+                        : 'pointer',
                     transition: 'all 0.15s ease',
                   }}
                 >
