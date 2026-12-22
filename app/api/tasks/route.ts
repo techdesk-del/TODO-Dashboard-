@@ -14,6 +14,7 @@ import { AuditLogModel } from '@/models/AuditLog';
 import { InAppNotificationModel } from '@/models/InAppNotification';
 import { INITIAL_TASKS, INITIAL_MEMBERS } from '@/shared/lib/mockData';
 import { broadcastTaskMutation, broadcastNotificationMutation, isTaskDeleted, unmarkTaskDeleted, globalDeletedTaskIds } from '@/lib/events';
+import { scheduleMemberStatsSync } from '@/lib/memberStatsSync';
 import { sendTaskAssignmentEmail } from '@/lib/email';
 import { isStrictCeo, isCeoUser } from '@/shared/lib/rosterData';
 import { computeMultiAssigneeStatus } from '@/shared/lib/multiAssignee';
@@ -326,6 +327,7 @@ export async function POST(req: NextRequest) {
         taskTitle: savedTask.title,
         task: savedTask,
       });
+      scheduleMemberStatsSync();
 
       return { savedTask };
     };
@@ -542,6 +544,7 @@ export async function PATCH(req: NextRequest) {
       task: updated,
     });
     broadcastNotificationMutation({ action: 'REFRESH' });
+    scheduleMemberStatsSync();
 
     return NextResponse.json({ success: true, data: updated });
   } catch (err: unknown) {
@@ -572,6 +575,7 @@ export async function DELETE(req: NextRequest) {
       await InAppNotificationModel.deleteMany({ taskId: singleId }).catch(() => {});
       broadcastTaskMutation({ action: 'DELETED', taskId: singleId, taskTitle: (deleted as any)?.title || singleId });
       broadcastNotificationMutation({ action: 'REFRESH' });
+      scheduleMemberStatsSync();
       return NextResponse.json({ success: true, message: `Task '${singleId}' permanently deleted` });
     }
 
@@ -599,6 +603,7 @@ export async function DELETE(req: NextRequest) {
 
     // Broadcast mutation to instantly notify all devices in real-time
     broadcastTaskMutation({ action: 'DELETED_ALL', taskId: 'all', taskTitle: 'All Deliverables' });
+    scheduleMemberStatsSync();
 
     return NextResponse.json({
       success: true,

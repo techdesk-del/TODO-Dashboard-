@@ -13,6 +13,7 @@ import { InAppNotificationModel } from '@/models/InAppNotification';
 import { MemberModel } from '@/models/Member';
 import { dispatchNotificationFlow } from '@/lib/notificationDispatcher';
 import { broadcastTaskMutation, broadcastNotificationMutation, markTaskDeleted } from '@/lib/events';
+import { scheduleMemberStatsSync } from '@/lib/memberStatsSync';
 
 import { computeMultiAssigneeStatus } from '@/shared/lib/multiAssignee';
 import { isStrictCeo, isCeoUser } from '@/shared/lib/rosterData';
@@ -327,6 +328,7 @@ export async function PATCH(req: NextRequest, ctx: RouteContext) {
       task: updated,
     });
     broadcastNotificationMutation({ action: 'REFRESH' });
+    scheduleMemberStatsSync();
 
     return NextResponse.json({ success: true, data: updated });
   } catch (err: unknown) {
@@ -408,6 +410,7 @@ export async function DELETE(req: NextRequest, ctx: RouteContext) {
 
     // Broadcast instant real-time deletion to all connected devices worldwide
     broadcastTaskMutation({ action: 'DELETED', taskId: id, taskTitle });
+    scheduleMemberStatsSync();
 
     return NextResponse.json({
       success: true,

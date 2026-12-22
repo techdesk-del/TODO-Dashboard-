@@ -21,6 +21,7 @@ import {
   broadcastAuditLog,
   broadcastAccessRequestMutation,
 } from '@/lib/events';
+import { scheduleMemberStatsSync } from '@/lib/memberStatsSync';
 
 declare global {
   // eslint-disable-next-line no-var
@@ -48,6 +49,7 @@ export function initMongoChangeStream(conn: Connection): void {
           const doc = change?.fullDocument || null;
 
           if (coll === 'tasks') {
+            scheduleMemberStatsSync(400);
             if (op === 'delete') {
               broadcastTaskMutation({
                 action: 'UPDATED',
@@ -91,13 +93,25 @@ export function initMongoChangeStream(conn: Connection): void {
               memberId: doc.id || '',
               memberEmail: doc.email || '',
             });
-          } else if (coll === 'notifications' && doc) {
-            broadcastNotificationMutation({
-              action: op === 'insert' ? 'CREATED' : 'READ',
-              recipientEmail: doc.recipientEmail,
-              notificationId: doc.id,
-              notification: doc,
+          } else if (coll === 'users') {
+            broadcastMemberMutation({
+              action: op === 'delete' ? 'DELETED' : 'UPDATED',
+              memberId: doc?.id || 'all',
+              memberName: doc?.name,
+              memberEmail: doc?.email,
+              status: doc?.status,
             });
+          } else if (coll === 'notifications') {
+            if (op === 'delete' || !doc) {
+              broadcastNotificationMutation({ action: 'REFRESH' });
+            } else {
+              broadcastNotificationMutation({
+                action: op === 'insert' ? 'CREATED' : 'READ',
+                recipientEmail: doc.recipientEmail,
+                notificationId: doc.id,
+                notification: doc,
+              });
+            }
           } else if (coll === 'systemconfigs' && doc?.config) {
             broadcastConfigMutation({
               config: doc.config,

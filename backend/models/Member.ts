@@ -36,6 +36,8 @@ const MemberSchema = new Schema<TeamMember>(
 
 MemberSchema.index({ department: 1 });
 MemberSchema.index({ role: 1 });
+MemberSchema.index({ status: 1 });
+MemberSchema.index({ employeeId: 1 });
 
 if (mongoose.models && mongoose.models.Member) {
   delete mongoose.models.Member;

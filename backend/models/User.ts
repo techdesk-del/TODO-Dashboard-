@@ -31,6 +31,7 @@ export interface IUser {
   status?: string;
   isAnonymized?: boolean;
   anonymizedAt?: string;
+  employeeId?: string;
   createdAt: string;
 }
 
@@ -59,10 +60,13 @@ const UserSchema = new Schema<IUser>(
     status:               { type: String, default: 'ACTIVE' },
     isAnonymized:         { type: Boolean, default: false, index: true },
     anonymizedAt:         { type: String },
+    employeeId:           { type: String, default: '', index: true },
     createdAt:            { type: String, default: () => new Date().toISOString() },
   },
   { timestamps: false, versionKey: false, strict: false }
 );
+
+UserSchema.index({ status: 1 });
 
 // If model was cached previously without the new lockout fields, clear it
 if (mongoose.models.User && (!mongoose.models.User.schema.paths.failedLoginAttempts || !mongoose.models.User.schema.paths.lockUntil)) {

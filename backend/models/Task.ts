@@ -115,7 +115,9 @@ TaskSchema.index({ createdAt: 1 });                          // High-speed chron
 TaskSchema.index({ updatedAt: -1 });                         // Real-time delta sync & SSE queries
 TaskSchema.index({ scheduledDate: 1, createdAt: 1 });         // Date + chronological lookup
 TaskSchema.index({ scheduledDate: 1, status: 1 });          // Calendar + status filter
+TaskSchema.index({ dueDate: 1, status: 1 });                // Real-time overdue & deadline queries
 TaskSchema.index({ 'assignees.id': 1, scheduledDate: 1 });  // Member drilldown
+TaskSchema.index({ 'assignees.email': 1, status: 1 });      // Employee dashboard & digest queries
 TaskSchema.index({ 'creator.id': 1,  scheduledDate: 1 });   // Personal workspace
 TaskSchema.index({ department: 1, scheduledDate: 1 });       // Dept view
 TaskSchema.index({ isOverdue: 1, isPendingNoReason: 1 });   // Flowchart 21 overdue & no-reason query optimization
