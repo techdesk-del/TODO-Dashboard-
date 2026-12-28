@@ -227,7 +227,7 @@ export const AssetQrModal: React.FC<SingleAssetQrModalProps> = ({ item, onClose 
                 Asset QR Sticker — {item.assetTag}
               </h3>
               <div style={{ fontSize: '0.74rem', color: '#64748b' }}>
-                Scan with phone to view asset details directly — works offline
+
               </div>
             </div>
           </div>
