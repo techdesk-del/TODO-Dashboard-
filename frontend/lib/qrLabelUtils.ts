@@ -345,16 +345,6 @@ export async function buildStickerPngDataUrl(
     }
   }
 
-  // Bottom scan hint aligned with bottom of QR code
-  ctx.fillStyle = '#0f766e';
-  ctx.font = `700 ${s(19)}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
-  ctx.fillText(
-    preset === 'small' ? 'Scan QR for asset details' : 'Scan QR with phone (Works Offline)',
-    textX,
-    qrY + qrSize - s(4),
-    maxTextW
-  );
-
   return canvas.toDataURL('image/png');
 }
 
@@ -389,7 +379,7 @@ export function printAssetStickers(
           : '';
       const locLine =
         !isSmall && item.location
-          ? `<div class="meta-line">Loc: ${escapeHtml(item.location)}</div>`
+          ? `<div class="meta-line">Location: ${escapeHtml(item.location)}</div>`
           : '';
       return `
         <div class="sticker">
@@ -404,7 +394,6 @@ export function printAssetStickers(
               <div class="asset-name">${escapeHtml(item.name)}</div>
               <div class="meta-line">${escapeHtml(item.category)}</div>
               ${brandModel}${serialLine}${locLine}
-              <div class="scan-hint">${isSmall ? 'Scan for details' : 'Scan QR (Works Offline)'}</div>
             </div>
           </div>
         </div>

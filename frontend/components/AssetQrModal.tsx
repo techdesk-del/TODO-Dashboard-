@@ -497,20 +497,6 @@ export const AssetQrModal: React.FC<SingleAssetQrModalProps> = ({ item, onClose 
                       Location: {item.location}
                     </div>
                   )}
-                  <div
-                    style={{
-                      fontSize: '0.7rem',
-                      fontWeight: 700,
-                      color: '#0f766e',
-                      marginTop: '3px',
-                    }}
-                  >
-                    {qrMode === 'offline'
-                      ? preset === 'small'
-                        ? 'Scan QR for asset details'
-                        : 'Scan QR with phone (Works Offline)'
-                      : 'Scan QR for live online details'}
-                  </div>
                 </div>
               </div>
             </div>
