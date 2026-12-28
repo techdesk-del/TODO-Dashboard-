@@ -10,6 +10,18 @@ import { downloadWorkbook } from '@/frontend/lib/exportUtils';
 
 export type DBStatus = 'connected' | 'connecting' | 'fallback';
 
+export type AppView =
+  | 'workspace'
+  | 'calendar'
+  | 'ceo_portal'
+  | 'admin_hr'
+  | 'team_view'
+  | 'audit_trail'
+  | 'system_config'
+  | 'company_dashboard'
+  | 'mom'
+  | 'inventory';
+
 const GUEST_USER: TeamMember = {
   id: 'guest',
   name: 'Logged Out Guest',
@@ -38,8 +50,8 @@ interface AppContextType {
   setSelectedDate: (date: string) => void;
   viewScope: 'selected' | 'all' | 'overdue';
   setViewScope: (scope: 'selected' | 'all' | 'overdue') => void;
-  activeView: 'workspace' | 'calendar' | 'ceo_portal' | 'admin_hr' | 'team_view' | 'audit_trail' | 'system_config' | 'company_dashboard';
-  setActiveView: (view: 'workspace' | 'calendar' | 'ceo_portal' | 'admin_hr' | 'team_view' | 'audit_trail' | 'system_config' | 'company_dashboard') => void;
+  activeView: AppView;
+  setActiveView: (view: AppView) => void;
   selectedMemberFilter: string | null;
   setSelectedMemberFilter: (memberName: string | null) => void;
   bannerNotification: { message: string; badge: string } | null;
@@ -154,7 +166,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const [selectedDate, setSelectedDate] = useState<string>(getTodayStr());
   const [viewScope, setViewScope] = useState<'selected' | 'all' | 'overdue'>('all');
-  const [activeView, setActiveView] = useState<'workspace' | 'calendar' | 'ceo_portal' | 'admin_hr' | 'team_view' | 'audit_trail' | 'system_config' | 'company_dashboard'>('workspace');
+  const [activeView, setActiveView] = useState<AppView>('workspace');
   const [selectedMemberFilter, setSelectedMemberFilter] = useState<string | null>(null);
   const [bannerNotification, setBannerNotification] = useState<{ message: string; badge: string } | null>(null);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
@@ -923,6 +935,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           try {
             if (typeof window !== 'undefined') {
               window.dispatchEvent(new CustomEvent('urbangaon:access-request-sync', { detail: JSON.parse(e.data) }));
+            }
+          } catch { }
+        });
+
+        // Real-time Minutes of Meeting & Internal Inventory sync (consumed by module screens)
+        eventSource.addEventListener('mom_mutation', (e) => {
+          try {
+            if (typeof window !== 'undefined') {
+              window.dispatchEvent(new CustomEvent('urbangaon:mom-sync', { detail: JSON.parse(e.data) }));
+            }
+          } catch { }
+        });
+        eventSource.addEventListener('inventory_mutation', (e) => {
+          try {
+            if (typeof window !== 'undefined') {
+              window.dispatchEvent(new CustomEvent('urbangaon:inventory-sync', { detail: JSON.parse(e.data) }));
             }
           } catch { }
         });

@@ -21,7 +21,7 @@ function assert(condition, message) {
 }
 
 // 1. Check Root Layout Viewport
-const layoutPath = path.join(rootDir, 'src', 'app', 'layout.tsx');
+const layoutPath = path.join(rootDir, 'app', 'layout.tsx');
 const layoutContent = fs.readFileSync(layoutPath, 'utf8');
 assert(
   layoutContent.includes('viewportFit: "cover"') || layoutContent.includes("viewportFit: 'cover'"),
@@ -33,7 +33,7 @@ assert(
 );
 
 // 2. Check CSS Media Queries in globals.css
-const cssPath = path.join(rootDir, 'src', 'styles', 'globals.css');
+const cssPath = path.join(rootDir, 'frontend', 'styles', 'globals.css');
 const cssContent = fs.readFileSync(cssPath, 'utf8');
 
 assert(
@@ -77,7 +77,7 @@ assert(
 );
 
 // 6. Check Header Component Action Labels Collapse
-const headerPath = path.join(rootDir, 'src', 'components', 'Header.tsx');
+const headerPath = path.join(rootDir, 'frontend', 'components', 'Header.tsx');
 const headerContent = fs.readFileSync(headerPath, 'utf8');
 assert(
   headerContent.includes('header-action-label'),
@@ -85,7 +85,7 @@ assert(
 );
 
 // 7. Check TaskCard Multi-Assignee Fluid Grid
-const taskCardPath = path.join(rootDir, 'src', 'components', 'TaskCard.tsx');
+const taskCardPath = path.join(rootDir, 'frontend', 'components', 'TaskCard.tsx');
 const taskCardContent = fs.readFileSync(taskCardPath, 'utf8');
 assert(
   taskCardContent.includes('minmax(min(100%, 260px), 1fr)'),
@@ -93,7 +93,7 @@ assert(
 );
 
 // 8. Check ManagerTeamView Fluid Grids
-const managerViewPath = path.join(rootDir, 'src', 'components', 'ManagerTeamView.tsx');
+const managerViewPath = path.join(rootDir, 'frontend', 'components', 'ManagerTeamView.tsx');
 const managerContent = fs.readFileSync(managerViewPath, 'utf8');
 assert(
   managerContent.includes('minmax(min(100%, 160px), 1fr)') &&
@@ -102,7 +102,7 @@ assert(
 );
 
 // 9. Check CreateTaskModal Fluid Grids
-const createTaskPath = path.join(rootDir, 'src', 'components', 'CreateTaskModal.tsx');
+const createTaskPath = path.join(rootDir, 'frontend', 'components', 'CreateTaskModal.tsx');
 const createTaskContent = fs.readFileSync(createTaskPath, 'utf8');
 assert(
   createTaskContent.includes('minmax(min(100%, 150px), 1fr)'),
@@ -110,7 +110,7 @@ assert(
 );
 
 // 10. Check AdminHrPortal Fluid Grids
-const adminPortalPath = path.join(rootDir, 'src', 'components', 'AdminHrPortal.tsx');
+const adminPortalPath = path.join(rootDir, 'frontend', 'components', 'AdminHrPortal.tsx');
 const adminPortalContent = fs.readFileSync(adminPortalPath, 'utf8');
 assert(
   adminPortalContent.includes('minmax(min(100%, 280px), 1fr)') &&

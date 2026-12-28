@@ -17,7 +17,9 @@ import {
   Trash2,
   CalendarDays,
   Globe,
-  Mic
+  Mic,
+  FileText,
+  Package
 } from 'lucide-react';
 import { getTodayStr, getTomorrowStr, formatDateDisplay, formatDateDayMonth, isTaskForDate, getTaskDates } from '@/shared/lib/dateUtils';
 import { isCeoUser, isStrictCeo, canAccessWorkflows, canAccessAdminHr, canViewAuditTrail } from '@/shared/lib/rosterData';
@@ -430,6 +432,22 @@ export const Sidebar: React.FC = () => {
           >
             <CalendarIcon size={16} />
             <span>Calendar Grid View</span>
+          </button>
+
+          <button
+            className={`nav-link-item ${activeView === 'mom' ? 'active' : ''}`}
+            onClick={() => { setActiveView('mom'); closeSidebar(); }}
+          >
+            <FileText size={16} />
+            <span>Minutes of Meeting</span>
+          </button>
+
+          <button
+            className={`nav-link-item ${activeView === 'inventory' ? 'active' : ''}`}
+            onClick={() => { setActiveView('inventory'); closeSidebar(); }}
+          >
+            <Package size={16} />
+            <span>Internal Inventory</span>
           </button>
 
           {isCeo && (

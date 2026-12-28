@@ -20,6 +20,8 @@ import { AuditLogModel } from '@/models/AuditLog';
 import { InAppNotificationModel } from '@/models/InAppNotification';
 import { SystemConfigModel } from '@/models/SystemConfig';
 import { AccessRequestModel } from '@/models/AccessRequest';
+import { MeetingMinuteModel } from '@/models/MeetingMinute';
+import { InventoryItemModel } from '@/models/InventoryItem';
 import { realtimeEmitter, REALTIME_EVENTS } from '@/lib/events';
 import { getAuthenticatedUser } from '@/lib/security';
 
@@ -52,6 +54,8 @@ export async function GET(req: NextRequest) {
       let lastNotifAt = connectedAt;
       let lastConfigUpdatedAt = connectedAt;
       let lastAccessReqAt = connectedAt;
+      let lastMomAt = connectedAt;
+      let lastInventoryAt = connectedAt;
 
       const send = (event: string, data: unknown) => {
         if (isAborted) return;
@@ -71,6 +75,8 @@ export async function GET(req: NextRequest) {
       const onConfigMutation = (payload: unknown) => send('config_mutation', payload);
       const onAuditLog = (payload: unknown) => send('audit_log', payload);
       const onAccessReqMutation = (payload: unknown) => send('access_request_mutation', payload);
+      const onMomMutation = (payload: unknown) => send('mom_mutation', payload);
+      const onInventoryMutation = (payload: unknown) => send('inventory_mutation', payload);
 
       realtimeEmitter.on(REALTIME_EVENTS.TASK_MUTATION, onTaskMutation);
       realtimeEmitter.on(REALTIME_EVENTS.MEMBER_MUTATION, onMemberMutation);
@@ -78,6 +84,8 @@ export async function GET(req: NextRequest) {
       realtimeEmitter.on(REALTIME_EVENTS.CONFIG_MUTATION, onConfigMutation);
       realtimeEmitter.on(REALTIME_EVENTS.AUDIT_LOG, onAuditLog);
       realtimeEmitter.on(REALTIME_EVENTS.ACCESS_REQUEST_MUTATION, onAccessReqMutation);
+      realtimeEmitter.on(REALTIME_EVENTS.MOM_MUTATION, onMomMutation);
+      realtimeEmitter.on(REALTIME_EVENTS.INVENTORY_MUTATION, onInventoryMutation);
 
       const cleanupListeners = () => {
         realtimeEmitter.off(REALTIME_EVENTS.TASK_MUTATION, onTaskMutation);
@@ -86,6 +94,8 @@ export async function GET(req: NextRequest) {
         realtimeEmitter.off(REALTIME_EVENTS.CONFIG_MUTATION, onConfigMutation);
         realtimeEmitter.off(REALTIME_EVENTS.AUDIT_LOG, onAuditLog);
         realtimeEmitter.off(REALTIME_EVENTS.ACCESS_REQUEST_MUTATION, onAccessReqMutation);
+        realtimeEmitter.off(REALTIME_EVENTS.MOM_MUTATION, onMomMutation);
+        realtimeEmitter.off(REALTIME_EVENTS.INVENTORY_MUTATION, onInventoryMutation);
       };
 
       req.signal.addEventListener('abort', () => {
@@ -126,6 +136,8 @@ export async function GET(req: NextRequest) {
             newNotifs,
             changedConfig,
             changedAccessReqs,
+            changedMoms,
+            changedInventory,
           ] = await Promise.all([
             TaskModel.find({ updatedAt: { $gt: lastTaskUpdatedAt } })
               .sort({ updatedAt: 1 })
@@ -159,6 +171,18 @@ export async function GET(req: NextRequest) {
               .lean()
               .exec(),
             AccessRequestModel.find({ updatedAt: { $gt: lastAccessReqAt } })
+              .sort({ updatedAt: 1 })
+              .limit(20)
+              .lean()
+              .exec(),
+            MeetingMinuteModel.find({ updatedAt: { $gt: lastMomAt } })
+              .select({ id: 1, status: 1, updatedAt: 1 })
+              .sort({ updatedAt: 1 })
+              .limit(20)
+              .lean()
+              .exec(),
+            InventoryItemModel.find({ updatedAt: { $gt: lastInventoryAt } })
+              .select({ id: 1, updatedAt: 1 })
               .sort({ updatedAt: 1 })
               .limit(20)
               .lean()
@@ -281,6 +305,18 @@ export async function GET(req: NextRequest) {
               timestamp: Date.now(),
               source: 'mongodb-changedetect',
             });
+          }
+
+          // 8. Minutes of Meeting (cross-instance change detection)
+          for (const m of changedMoms as any[]) {
+            if (m.updatedAt && m.updatedAt > lastMomAt) lastMomAt = m.updatedAt;
+            send('mom_mutation', { action: 'UPDATED', momId: m.id, status: m.status, timestamp: Date.now(), source: 'mongodb-changedetect' });
+          }
+
+          // 9. Internal Inventory (cross-instance change detection)
+          for (const it of changedInventory as any[]) {
+            if (it.updatedAt && it.updatedAt > lastInventoryAt) lastInventoryAt = it.updatedAt;
+            send('inventory_mutation', { action: 'UPDATED', itemId: it.id, timestamp: Date.now(), source: 'mongodb-changedetect' });
           }
 
           if (!isAborted) {

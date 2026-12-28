@@ -22,6 +22,8 @@ import { EnterpriseExportModal } from '@/components/EnterpriseExportModal';
 import { AuthModal } from '@/components/AuthModal';
 import { EmployeeLoginGate } from '@/components/EmployeeLoginGate';
 import { LiveCompanyDashboard } from '@/components/LiveCompanyDashboard';
+import { MinutesOfMeetingView } from '@/components/MinutesOfMeetingView';
+import { InternalInventoryView } from '@/components/InternalInventoryView';
 import { formatDateTitle, getTodayStr, getTomorrowStr, formatDateDayMonth, isTaskForDate } from '@/shared/lib/dateUtils';
 import { isCeoUser, isStrictCeo, canAccessAdminHr, canViewAuditTrail } from '@/shared/lib/rosterData';
 import { Check, Calendar as CalendarIcon, Sparkles, Globe, CalendarDays, AlertTriangle, RotateCcw, Plus, Eye, EyeOff, Layers, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react';
@@ -1092,6 +1094,8 @@ export default function Home() {
           )}
 
           {!isGuest && effectiveView === 'calendar' && <CalendarView />}
+          {!isGuest && effectiveView === 'mom' && <MinutesOfMeetingView />}
+          {!isGuest && effectiveView === 'inventory' && <InternalInventoryView />}
           {!isGuest && effectiveView === 'ceo_portal' && isCeo && <CeoPortal />}
           {!isGuest && effectiveView === 'admin_hr' && canAccessAdmin && <AdminHrPortal />}
           {!isGuest && effectiveView === 'team_view' && canAccessManager && <ManagerTeamView />}

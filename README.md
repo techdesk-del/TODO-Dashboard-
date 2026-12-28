@@ -17,19 +17,22 @@ A modern, high-performance enterprise executive operating system and AI-powered 
 │   └── workflows/
 │       └── docker-build-push.yml   # CI/CD: Automated Docker build & GHCR container push
 ├── docs/                           # Enterprise Documentation & Architecture
+│   ├── api/                        # API collections (Postman)
 │   ├── architecture/               # Architecture recommendations & workflow flowcharts
 │   │   ├── flowcharts/             # 28 system lifecycle flowcharts & visual diagrams
 │   │   └── TODO_Dashboard_Improvements_For_Agents.md
 │   ├── audit/                      # Implementation audit reports (HTML & PDF)
 │   │   ├── UrbanGaon_Todos_Implementation_Audit_Report.html
 │   │   └── UrbanGaon_Todos_Implementation_Audit_Report.pdf
-│   └── deployment/                 # Deployment manuals
-│       └── SYNOLOGY_DS925_DEPLOYMENT_GUIDE.md  # 1-click Synology DS925+ NAS deployment
+│   ├── deployment/                 # Deployment manuals (BigRock VPS & Synology NAS)
+│   ├── guides/                     # API testing & email sync guides
+│   └── presentations/              # CEO executive presentations
 ├── public/                         # Public static web assets & brand emblems
 ├── scripts/                        # Automation & deployment scripts
-│   ├── generate-pdf.js             # Headless Edge PDF audit generator
+│   ├── deploy-to-nas.bat           # Windows 1-click Synology NAS deployer
 │   ├── nas-auto-update.sh          # Synology NAS automatic pull & container updater
-│   └── package-cpanel.js           # Production standalone packager for cPanel / PM2
+│   ├── package-cpanel.js           # Production standalone packager for cPanel / PM2
+│   └── package-nas.js              # Production packager for Synology NAS
 ├── app/                            # Next.js App Router (routing layer only — thin)
 │   ├── layout.tsx, page.tsx        # Root layout & entry page
 │   └── api/                        # REST route handlers → delegate to backend/
@@ -116,7 +119,7 @@ npx tsc --noEmit
 
 ### Option A: Synology NAS DS925+ (1-Click)
 See the complete deployment guide in [`docs/deployment/SYNOLOGY_DS925_DEPLOYMENT_GUIDE.md`](docs/deployment/SYNOLOGY_DS925_DEPLOYMENT_GUIDE.md).
-- Windows: Run `deploy-to-nas.bat`
+- Windows: Run `scripts/deploy-to-nas.bat`
 - Linux/NAS: Execute `scripts/nas-auto-update.sh`
 
 ### Option B: Docker Container

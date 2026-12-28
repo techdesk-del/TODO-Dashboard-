@@ -46,7 +46,32 @@ export const REALTIME_EVENTS = {
   CONFIG_MUTATION: 'CONFIG_MUTATION',
   AUDIT_LOG: 'AUDIT_LOG',
   ACCESS_REQUEST_MUTATION: 'ACCESS_REQUEST_MUTATION',
+  MOM_MUTATION: 'MOM_MUTATION',
+  INVENTORY_MUTATION: 'INVENTORY_MUTATION',
 } as const;
+
+export function broadcastMomMutation(payload: {
+  action: 'CREATED' | 'UPDATED' | 'DELETED';
+  momId: string;
+  status?: string;
+}) {
+  try {
+    realtimeEmitter.emit(REALTIME_EVENTS.MOM_MUTATION, { ...payload, timestamp: Date.now() });
+  } catch (err) {
+    console.error('[Realtime MOM Broadcast Error]', err);
+  }
+}
+
+export function broadcastInventoryMutation(payload: {
+  action: 'CREATED' | 'UPDATED' | 'DELETED';
+  itemId: string;
+}) {
+  try {
+    realtimeEmitter.emit(REALTIME_EVENTS.INVENTORY_MUTATION, { ...payload, timestamp: Date.now() });
+  } catch (err) {
+    console.error('[Realtime Inventory Broadcast Error]', err);
+  }
+}
 
 export function broadcastTaskMutation(payload: {
   action: 'CREATED' | 'UPDATED' | 'DELETED' | 'DELETED_ALL';

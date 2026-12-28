@@ -30,7 +30,11 @@ const InAppNotificationSchema = new Schema<InAppNotification>(
         'CONFIG_ROLLBACK',
         'DATA_RETENTION',
         'STAFF_LEAVE_ALERT',
-        'STAFF_RETURN_FROM_LEAVE'
+        'STAFF_RETURN_FROM_LEAVE',
+        'MOM_PUBLISHED',
+        'MOM_REVIEWED',
+        'MOM_ACTION_ITEM',
+        'ASSET_ASSIGNED'
       ],
       index: true
     },

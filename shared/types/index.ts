@@ -124,7 +124,11 @@ export type NotificationEventType =
   | 'CONFIG_ROLLBACK'
   | 'DATA_RETENTION'
   | 'STAFF_LEAVE_ALERT'
-  | 'STAFF_RETURN_FROM_LEAVE';
+  | 'STAFF_RETURN_FROM_LEAVE'
+  | 'MOM_PUBLISHED'
+  | 'MOM_REVIEWED'
+  | 'MOM_ACTION_ITEM'
+  | 'ASSET_ASSIGNED';
 
 export interface InAppNotification {
   id: string;
@@ -219,6 +223,111 @@ export interface SystemConfig {
     locations: string[];
     directReportingLines?: { manager: string; reportees: string[] }[];
   };
+}
+
+/* ── Minutes of Meeting (MOM) ────────────────────────────────────── */
+
+export interface PersonRef {
+  id: string;
+  name: string;
+  email: string;
+  department?: string;
+  designation?: string;
+}
+
+export type MomStatus = 'Draft' | 'Submitted' | 'Reviewed' | 'Needs Revision';
+export type MomMeetingType = 'Internal' | 'Client' | 'Vendor' | 'Review' | 'Site Visit' | 'Other';
+export type MomMode = 'In Person' | 'Virtual' | 'Phone Call';
+export type MomActionStatus = 'Open' | 'In Progress' | 'Done';
+
+export interface MomActionItem {
+  id: string;
+  description: string;
+  owner?: PersonRef;
+  dueDate?: string; // YYYY-MM-DD
+  priority: TaskPriority;
+  status: MomActionStatus;
+  taskId?: string; // Linked deliverable created on publish
+  taskStatus?: TaskStatus; // Enriched live from tasks collection (read-only)
+}
+
+export interface MeetingMinute {
+  id: string;
+  momNumber: string; // e.g. MOM-2026-0001
+  title: string;
+  meetingDate: string; // YYYY-MM-DD
+  startTime?: string; // HH:mm
+  endTime?: string; // HH:mm
+  meetingType: MomMeetingType;
+  mode: MomMode;
+  location?: string;
+  department?: string;
+  chairperson?: PersonRef;
+  attendees: PersonRef[];
+  externalAttendees?: string;
+  agenda?: string;
+  discussion: string;
+  decisions: string[];
+  actionItems: MomActionItem[];
+  nextMeetingDate?: string;
+  status: MomStatus;
+  ceoRemarks?: string;
+  reviewedBy?: string;
+  reviewedAt?: string;
+  submittedAt?: string;
+  createdBy: PersonRef & { role?: Role };
+  createdAt: string;
+  updatedAt: string;
+}
+
+/* ── Internal Inventory (Company Assets) ─────────────────────────── */
+
+export type InventoryCategory =
+  | 'IT & Electronics'
+  | 'Furniture'
+  | 'Office Equipment'
+  | 'Vehicles'
+  | 'Tools & Machinery'
+  | 'Stationery & Consumables'
+  | 'Software & Licenses'
+  | 'Other';
+
+export type InventoryCondition = 'New' | 'Good' | 'Fair' | 'Needs Repair' | 'Damaged';
+export type InventoryStatus = 'Available' | 'Assigned' | 'Under Maintenance' | 'Retired' | 'Lost';
+
+export interface InventoryHistoryEntry {
+  at: string;
+  by: string;
+  action: string;
+  details?: string;
+}
+
+export interface InventoryItem {
+  id: string;
+  assetTag: string; // e.g. UG-AST-0001
+  name: string;
+  category: InventoryCategory;
+  brand?: string;
+  model?: string;
+  serialNumber?: string;
+  quantity: number;
+  unit?: string;
+  location?: string;
+  department?: string;
+  condition: InventoryCondition;
+  status: InventoryStatus;
+  assignedTo?: PersonRef;
+  assignedDate?: string;
+  purchaseDate?: string;
+  purchaseCost?: number;
+  vendor?: string;
+  invoiceNumber?: string;
+  warrantyExpiry?: string;
+  notes?: string;
+  history: InventoryHistoryEntry[];
+  createdBy: { id: string; name: string; email: string };
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface ParsedVoiceEntity {
