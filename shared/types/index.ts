@@ -305,6 +305,7 @@ export interface InventoryHistoryEntry {
 export interface InventoryItem {
   id: string;
   assetTag: string; // e.g. UG-AST-0001
+  qrToken?: string; // Cryptographic URL-safe token encoded in physical QR sticker (/asset/:qrToken)
   name: string;
   category: InventoryCategory;
   brand?: string;
@@ -328,6 +329,41 @@ export interface InventoryItem {
   createdBy: { id: string; name: string; email: string };
   createdAt: string;
   updatedAt: string;
+}
+
+export interface ScannedInventoryAsset {
+  id: string;
+  assetTag: string;
+  qrToken: string;
+  name: string;
+  category: InventoryCategory;
+  brand?: string;
+  model?: string;
+  serialNumber?: string;
+  quantity: number;
+  unit?: string;
+  location?: string;
+  department?: string;
+  condition: InventoryCondition;
+  status: InventoryStatus;
+  assignedTo?: {
+    name: string;
+    email?: string;
+    department?: string;
+    designation?: string;
+  };
+  assignedDate?: string;
+  warrantyExpiry?: string;
+  notes?: string;
+  updatedAt: string;
+  // Financial & audit fields (only populated when viewer is authorized)
+  purchaseDate?: string;
+  purchaseCost?: number;
+  vendor?: string;
+  invoiceNumber?: string;
+  createdAt?: string;
+  createdByName?: string;
+  history?: InventoryHistoryEntry[];
 }
 
 export interface ParsedVoiceEntity {

@@ -13,6 +13,8 @@ import {
   normalizeInventoryInput,
   normalizePerson,
   generateAssetTag,
+  generateQrToken,
+  ensureAssetQrTokens,
   historyEntry,
   notifyAssetAssigned,
 } from '@/lib/inventoryService';
@@ -32,7 +34,8 @@ export async function GET(req: NextRequest) {
     await connectDB();
     const query = canManageInventory(user) ? {} : { 'assignedTo.email': user.email.toLowerCase().trim() };
     const items = await InventoryItemModel.find(query).sort({ assetTag: 1 }).limit(5000).lean().exec();
-    const data = items.map(({ _id, ...rest }: any) => rest);
+    const data = items.map(({ _id, ...rest }: any) => rest) as InventoryItem[];
+    await ensureAssetQrTokens(data);
     return NextResponse.json({ success: true, data, canManage: canManageInventory(user) });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'Unknown error';
@@ -75,6 +78,7 @@ export async function POST(req: NextRequest) {
           ...input,
           id: `inv-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
           assetTag: customTag && attempt === 0 ? customTag : await generateAssetTag(),
+          qrToken: generateQrToken(),
           status: assignedTo ? 'Assigned' : input.status && input.status !== 'Assigned' ? input.status : 'Available',
           assignedTo,
           assignedDate: assignedTo ? getTodayStr() : undefined,

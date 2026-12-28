@@ -31,6 +31,7 @@ const InventoryItemSchema = new Schema<InventoryItem>(
   {
     id:             { type: String, required: true, unique: true, index: true },
     assetTag:       { type: String, required: true, unique: true, trim: true },
+    qrToken:        { type: String, unique: true, sparse: true, index: true, trim: true },
     name:           { type: String, required: true, trim: true, maxlength: 200 },
     category:       {
       type: String,

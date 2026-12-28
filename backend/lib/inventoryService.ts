@@ -3,6 +3,7 @@
  * Field whitelisting, asset tag allocation, change history and assignment notifications.
  */
 
+import crypto from 'crypto';
 import { InventoryItemModel } from '@/models/InventoryItem';
 import { normalizePerson } from '@/lib/momService';
 import { createInAppNotification, sendModuleEmail } from '@/lib/moduleNotify';
@@ -84,6 +85,48 @@ export function describeChanges(before: Partial<InventoryItem>, after: Partial<I
 
 export function historyEntry(by: string, action: string, details?: string): InventoryHistoryEntry {
   return { at: new Date().toISOString(), by, action, details: details ? details.slice(0, 1000) : undefined };
+}
+
+export const QR_TOKEN_RE = /^[A-Za-z0-9_-]{8,64}$/;
+
+/**
+ * Generates a cryptographically random, URL-safe QR token (16 chars, 96-bit entropy).
+ * Keeps physical QR stickers compact & scannable while preventing sequential IDOR enumeration.
+ */
+export function generateQrToken(): string {
+  return crypto.randomBytes(12).toString('base64url');
+}
+
+/**
+ * Lazily backfills persistent qrToken for any legacy inventory items created before QR support.
+ * Uses conditional atomic updates so concurrent requests never overwrite an existing token.
+ */
+export async function ensureAssetQrTokens(items: InventoryItem[]): Promise<InventoryItem[]> {
+  const missing = items.filter((item) => !item.qrToken);
+  if (missing.length === 0) return items;
+
+  await Promise.all(
+    missing.map(async (item) => {
+      const candidate = generateQrToken();
+      try {
+        const res = await InventoryItemModel.updateOne(
+          { id: item.id, $or: [{ qrToken: { $exists: false } }, { qrToken: null }, { qrToken: '' }] },
+          { $set: { qrToken: candidate } }
+        ).exec();
+        if (res.modifiedCount > 0) {
+          item.qrToken = candidate;
+        } else {
+          // Another concurrent request backfilled it first — read the persisted token
+          const fresh = await InventoryItemModel.findOne({ id: item.id }).select({ qrToken: 1 }).lean().exec();
+          if (fresh?.qrToken) item.qrToken = fresh.qrToken;
+        }
+      } catch (err) {
+        console.warn(`[Inventory] QR token backfill skipped for ${item.assetTag}:`, err);
+      }
+    })
+  );
+
+  return items;
 }
 
 export async function generateAssetTag(): Promise<string> {

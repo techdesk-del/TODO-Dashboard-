@@ -18,7 +18,9 @@ import {
   Wrench,
   Archive,
   ShieldCheck,
+  QrCode,
 } from 'lucide-react';
+import { AssetQrModal, BulkQrPrintModal } from './AssetQrModal';
 import type {
   InventoryCategory,
   InventoryCondition,
@@ -153,7 +155,18 @@ export const InternalInventoryView: React.FC = () => {
   const [returnCondition, setReturnCondition] = useState<InventoryCondition>('Good');
   const [returnNote, setReturnNote] = useState('');
 
-  const [historyItem, setHistoryItem] = useState<InventoryItem | null>(null);
+  const [historyItemId, setHistoryItemId] = useState<string | null>(null);
+  const [qrModalItemId, setQrModalItemId] = useState<string | null>(null);
+  const [isBulkQrOpen, setIsBulkQrOpen] = useState(false);
+
+  const historyItem = useMemo(
+    () => (historyItemId ? items.find((i) => i.id === historyItemId) || null : null),
+    [historyItemId, items]
+  );
+  const qrModalItem = useMemo(
+    () => (qrModalItemId ? items.find((i) => i.id === qrModalItemId) || null : null),
+    [qrModalItemId, items]
+  );
 
   const canManage = canManageInventory(currentUser);
   const canDelete = canDeleteInventory(currentUser);
@@ -508,15 +521,27 @@ export const InternalInventoryView: React.FC = () => {
             <span>Refresh</span>
           </button>
           {canManage && items.length > 0 && (
-            <button
-              type="button"
-              className="btn-secondary"
-              onClick={handleExportCsv}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '8px 12px', fontSize: '0.82rem' }}
-            >
-              <Download size={14} />
-              <span>Export CSV</span>
-            </button>
+            <>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => setIsBulkQrOpen(true)}
+                title="Print QR sticker sheet for filtered assets"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '8px 12px', fontSize: '0.82rem', color: '#0f766e', borderColor: '#99f6e4', background: '#f0fdfa' }}
+              >
+                <QrCode size={14} />
+                <span>Print QR Sheet</span>
+              </button>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={handleExportCsv}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '8px 12px', fontSize: '0.82rem' }}
+              >
+                <Download size={14} />
+                <span>Export CSV</span>
+              </button>
+            </>
           )}
           {canManage && (
             <button
@@ -710,7 +735,16 @@ export const InternalInventoryView: React.FC = () => {
                         </td>
                       )}
                       <td style={{ padding: '10px 12px', textAlign: 'right', whiteSpace: 'nowrap' }}>
-                        <div style={{ display: 'inline-flex', gap: '4px' }}>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'flex-end', gap: '5px', flexWrap: 'nowrap' }}>
+                          <button
+                            type="button"
+                            onClick={() => setQrModalItemId(item.id)}
+                            title="View, download, or print physical QR sticker"
+                            style={{ height: '30px', padding: '0 9px', borderRadius: '6px', border: '1px solid #99f6e4', background: '#f0fdfa', color: '#0f766e', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '4px', fontSize: '0.74rem', fontWeight: 700 }}
+                          >
+                            <QrCode size={13} />
+                            <span>QR</span>
+                          </button>
                           {canManage && item.status !== 'Retired' && item.status !== 'Lost' && (
                             <button
                               type="button"
@@ -721,7 +755,7 @@ export const InternalInventoryView: React.FC = () => {
                                 setErrorMsg(null);
                               }}
                               title={item.assignedTo ? 'Reassign asset' : 'Assign to employee'}
-                              style={{ padding: '5px 8px', borderRadius: '6px', border: '1px solid #bfdbfe', background: '#eff6ff', color: '#1d4ed8', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.74rem', fontWeight: 700 }}
+                              style={{ height: '30px', padding: '0 9px', borderRadius: '6px', border: '1px solid #bfdbfe', background: '#eff6ff', color: '#1d4ed8', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '4px', fontSize: '0.74rem', fontWeight: 700 }}
                             >
                               <UserPlus size={13} />
                               <span>{item.assignedTo ? 'Reassign' : 'Assign'}</span>
@@ -737,7 +771,7 @@ export const InternalInventoryView: React.FC = () => {
                                 setErrorMsg(null);
                               }}
                               title="Return asset to stock"
-                              style={{ padding: '5px 8px', borderRadius: '6px', border: '1px solid #fde68a', background: '#fffbeb', color: '#b45309', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.74rem', fontWeight: 700 }}
+                              style={{ height: '30px', padding: '0 9px', borderRadius: '6px', border: '1px solid #fde68a', background: '#fffbeb', color: '#b45309', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '4px', fontSize: '0.74rem', fontWeight: 700 }}
                             >
                               <RotateCcw size={13} />
                               <span>Return</span>
@@ -745,9 +779,9 @@ export const InternalInventoryView: React.FC = () => {
                           )}
                           <button
                             type="button"
-                            onClick={() => setHistoryItem(item)}
+                            onClick={() => setHistoryItemId(item.id)}
                             title="View audit history"
-                            style={{ padding: '5px 7px', borderRadius: '6px', border: '1px solid #e2e8f0', background: '#ffffff', color: '#475569', cursor: 'pointer' }}
+                            style={{ width: '30px', height: '30px', padding: 0, borderRadius: '6px', border: '1px solid #e2e8f0', background: '#ffffff', color: '#475569', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
                           >
                             <History size={14} />
                           </button>
@@ -756,7 +790,7 @@ export const InternalInventoryView: React.FC = () => {
                               type="button"
                               onClick={() => openEditModal(item)}
                               title="Edit asset details"
-                              style={{ padding: '5px 7px', borderRadius: '6px', border: '1px solid #e2e8f0', background: '#ffffff', color: '#334155', cursor: 'pointer' }}
+                              style={{ width: '30px', height: '30px', padding: 0, borderRadius: '6px', border: '1px solid #e2e8f0', background: '#ffffff', color: '#334155', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
                             >
                               <Edit3 size={14} />
                             </button>
@@ -766,7 +800,7 @@ export const InternalInventoryView: React.FC = () => {
                               type="button"
                               onClick={() => void handleDeleteAsset(item)}
                               title="Delete asset (CEO / Super Admin only)"
-                              style={{ padding: '5px 7px', borderRadius: '6px', border: '1px solid #fca5a5', background: '#fef2f2', color: '#dc2626', cursor: 'pointer' }}
+                              style={{ width: '30px', height: '30px', padding: 0, borderRadius: '6px', border: '1px solid #fca5a5', background: '#fef2f2', color: '#dc2626', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
                             >
                               <Trash2 size={14} />
                             </button>
@@ -1019,7 +1053,7 @@ export const InternalInventoryView: React.FC = () => {
       {historyItem && (
         <div
           style={{ position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.55)', zIndex: 1200, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1rem' }}
-          onClick={() => setHistoryItem(null)}
+          onClick={() => setHistoryItemId(null)}
         >
           <div onClick={(e) => e.stopPropagation()} style={{ background: '#ffffff', borderRadius: '14px', width: '100%', maxWidth: '560px', maxHeight: '80vh', overflowY: 'auto', padding: '1.3rem', display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #e2e8f0', paddingBottom: '0.7rem' }}>
@@ -1027,7 +1061,7 @@ export const InternalInventoryView: React.FC = () => {
                 <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 800 }}>Asset History — {historyItem.assetTag}</h3>
                 <div style={{ fontSize: '0.78rem', color: '#64748b' }}>{historyItem.name}</div>
               </div>
-              <button type="button" onClick={() => setHistoryItem(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b' }}><X size={18} /></button>
+              <button type="button" onClick={() => setHistoryItemId(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b' }}><X size={18} /></button>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
               {[...(historyItem.history || [])].reverse().map((h, i) => (
@@ -1046,6 +1080,15 @@ export const InternalInventoryView: React.FC = () => {
             </div>
           </div>
         </div>
+      )}
+      {/* Asset QR Sticker Modal */}
+      {qrModalItem && (
+        <AssetQrModal item={qrModalItem} onClose={() => setQrModalItemId(null)} />
+      )}
+
+      {/* Bulk Print QR Sheet Modal */}
+      {isBulkQrOpen && (
+        <BulkQrPrintModal items={filteredItems} onClose={() => setIsBulkQrOpen(false)} />
       )}
     </div>
   );
