@@ -193,7 +193,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [dbStatus, setDbStatus] = useState<DBStatus>('connecting');
   const [inAppNotifications, setInAppNotifications] = useState<InAppNotification[]>([]);
   const deletedIdsRef = useRef<Set<string>>(new Set());
-  const recentTaskMutationsRef = useRef<Map<string, { timestamp: number; task: Task }>>(new Map());
+  const recentTaskMutationsRef = useRef<Map<string, { timestamp: number; task: Task; synced?: boolean }>>(new Map());
 
   const unreadNotificationsCount = inAppNotifications.filter(n => !n.read).length;
 
@@ -371,12 +371,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 t.id !== 'task-1790071325492'
               ) {
                 const recentMut = recentTaskMutationsRef.current.get(t.id);
-                if (recentMut && (now - recentMut.timestamp < 5000)) {
-                  const serverTime = t.updatedAt ? new Date(t.updatedAt).getTime() : 0;
-                  const localTime = recentMut.task.updatedAt ? new Date(recentMut.task.updatedAt).getTime() : recentMut.timestamp;
-                  if (serverTime < localTime) {
+                if (recentMut) {
+                  const ageMs = now - recentMut.timestamp;
+                  // While PATCH is still in-flight, NEVER let background polling overwrite the optimistic update (immune to clock skew)
+                  if (recentMut.synced === false && ageMs < 15000) {
                     uniqueMap.set(t.id, recentMut.task);
                     return;
+                  }
+                  if (ageMs < 6000) {
+                    const serverTime = t.updatedAt ? new Date(t.updatedAt).getTime() : 0;
+                    const localTime = recentMut.task.updatedAt ? new Date(recentMut.task.updatedAt).getTime() : recentMut.timestamp;
+                    if (serverTime < localTime) {
+                      uniqueMap.set(t.id, recentMut.task);
+                      return;
+                    }
                   }
                 }
                 uniqueMap.set(t.id, t);
@@ -1387,15 +1395,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
       }
     }
-    // If deliverable is rescheduled, keep dueDate in sync if not explicitly provided, and clear overdue flags if >= today
-    if (updates.scheduledDate) {
-      if (!updates.dueDate) {
+    // If deliverable date is edited (scheduledDate or dueDate), keep them consistent and recalculate overdue flags live
+    if (updates.scheduledDate || updates.dueDate) {
+      if (updates.scheduledDate && !updates.dueDate) {
         effectiveUpdates.dueDate = updates.scheduledDate;
       }
-      if (updates.scheduledDate >= getTodayStr()) {
-        effectiveUpdates.isOverdue = false;
-        effectiveUpdates.isPendingNoReason = false;
-        effectiveUpdates.overdueDays = 0;
+      const nextEffectiveDeadline = (effectiveUpdates.dueDate || effectiveUpdates.scheduledDate || '').trim();
+      if (nextEffectiveDeadline) {
+        if (nextEffectiveDeadline >= getTodayStr()) {
+          effectiveUpdates.isOverdue = false;
+          effectiveUpdates.isPendingNoReason = false;
+          effectiveUpdates.overdueDays = 0;
+        } else if (updates.status !== 'Done' && currentTask?.status !== 'Done' && updates.status !== 'Cancelled') {
+          effectiveUpdates.isOverdue = true;
+        }
       }
     }
     // If task is reopened or moved back to In Progress / Not Started, reset any 'Done' assignees so computeMultiAssigneeStatus stays in sync
@@ -1417,12 +1430,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       effectiveUpdates.progressPercent = 100;
     }
 
-    // Optimistic UI update + protection from 1.5s background poll race condition
+    // Optimistic UI update + protection from 1.5s background poll race condition (clock-skew safe)
     setTasks(prev => {
       const nextList = prev.map(t => {
         if (t.id !== taskId) return t;
         const updatedTask: Task = { ...t, ...effectiveUpdates, isJustAdded: false, updatedAt: nowIso };
-        recentTaskMutationsRef.current.set(taskId, { timestamp: Date.now(), task: updatedTask });
+        recentTaskMutationsRef.current.set(taskId, { timestamp: Date.now(), task: updatedTask, synced: false });
         return updatedTask;
       });
       try {
@@ -1443,7 +1456,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     // Sync to MongoDB Atlas API with resilient fallback
     const mergedTask = currentTask ? { ...currentTask, ...effectiveUpdates, updatedAt: nowIso } : { ...effectiveUpdates, updatedAt: nowIso };
     if (currentTask) {
-      recentTaskMutationsRef.current.set(taskId, { timestamp: Date.now(), task: mergedTask as Task });
+      recentTaskMutationsRef.current.set(taskId, { timestamp: Date.now(), task: mergedTask as Task, synced: false });
     }
 
     const patchPayload = {
@@ -1471,7 +1484,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           const resJson = await res.json().catch(() => null);
           if (resJson?.success && resJson?.data) {
             const serverTask = resJson.data as Task;
-            recentTaskMutationsRef.current.set(taskId, { timestamp: Date.now(), task: serverTask });
+            recentTaskMutationsRef.current.set(taskId, { timestamp: Date.now(), task: serverTask, synced: true });
             setTasks(prev => {
               const nextList = prev.map(t => t.id === taskId ? { ...t, ...serverTask, isJustAdded: false } : t);
               try {
@@ -1498,7 +1511,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             const fbJson = await fallbackRes.json().catch(() => null);
             if (fbJson?.success && fbJson?.data) {
               const serverTask = fbJson.data as Task;
-              recentTaskMutationsRef.current.set(taskId, { timestamp: Date.now(), task: serverTask });
+              recentTaskMutationsRef.current.set(taskId, { timestamp: Date.now(), task: serverTask, synced: true });
               setTasks(prev => {
                 const nextList = prev.map(t => t.id === taskId ? { ...t, ...serverTask, isJustAdded: false } : t);
                 try {

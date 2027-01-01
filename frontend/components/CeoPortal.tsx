@@ -317,7 +317,7 @@ export const CeoPortal: React.FC = () => {
   const pendingBlockersCount = memberFilteredTasks.filter(t =>
     t.status === 'On Hold' ||
     t.status === 'Escalated' ||
-    (t.scheduledDate < todayStr && t.status !== 'Done')
+    (((t.dueDate && t.dueDate.trim().length > 0 ? t.dueDate.trim() : t.scheduledDate) < todayStr) && t.status !== 'Done')
   ).length;
 
   const sprintVelocity = totalTasksCount > 0
@@ -1461,7 +1461,10 @@ export const CeoPortal: React.FC = () => {
           6. EXECUTIVE TASK DETAIL INSPECTION DRAWER / MODAL
       ────────────────────────────────────────────────────────────── */}
       {inspectingTask && (() => {
-        const isInspectingOverdue = inspectingTask.scheduledDate < todayStr && inspectingTask.status !== 'Done';
+        const inspectingDeadline = (inspectingTask.dueDate && inspectingTask.dueDate.trim().length > 0)
+          ? inspectingTask.dueDate.trim()
+          : inspectingTask.scheduledDate;
+        const isInspectingOverdue = inspectingDeadline < todayStr && inspectingTask.status !== 'Done';
         const isAwaitingCeoApproval = inspectingTask.status === 'Review' || !!inspectingTask.pendingCeoApproval;
         const taskIdx = displayedTasks.findIndex(t => t.id === inspectingTask.id);
         const pri = (inspectingTask.priority || 'NORMAL').toUpperCase();
@@ -1760,7 +1763,7 @@ export const CeoPortal: React.FC = () => {
                   </div>
                   <div style={{ fontSize: '0.82rem', fontWeight: 700, color: isInspectingOverdue ? '#dc2626' : '#0f172a', marginTop: '2px', display: 'flex', alignItems: 'center', gap: '4px' }}>
                     <CalendarClock size={12} color={isInspectingOverdue ? '#dc2626' : '#2563eb'} />
-                    <span>{formatDateDisplay(inspectingTask.scheduledDate)} at {inspectingTask.time || '05:00 PM'}</span>
+                    <span>{formatDateDisplay(inspectingDeadline)} at {inspectingTask.time || '05:00 PM'}</span>
                   </div>
                   {isInspectingOverdue && (
                     <div style={{ fontSize: '0.66rem', color: '#b91c1c', fontWeight: 700, marginTop: '1px' }}>
@@ -2110,7 +2113,7 @@ export const CeoPortal: React.FC = () => {
                     {/* Reschedule Date */}
                     <button
                       type="button"
-                      onClick={() => handleQuickRescheduleDate(inspectingTask.id, inspectingTask.scheduledDate)}
+                      onClick={() => handleQuickRescheduleDate(inspectingTask.id, inspectingDeadline)}
                       style={{
                         display: 'inline-flex',
                         alignItems: 'center',

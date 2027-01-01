@@ -449,17 +449,19 @@ export async function PATCH(req: NextRequest) {
     }
     const effDl = (body.dueDate && typeof body.dueDate === 'string' && body.dueDate.trim().length > 0)
       ? body.dueDate.trim()
-      : body.scheduledDate;
+      : (typeof body.scheduledDate === 'string' ? body.scheduledDate.trim() : '');
     if (effDl) {
       if (!body.dueDate) {
         body.dueDate = effDl;
       }
       const todayIso = getTodayStr();
-      // If task deadline is today or in future (e.g. 6 Nov), it is strictly not overdue
+      // If task deadline is today or in future, it is strictly not overdue
       if (effDl >= todayIso) {
         body.isOverdue = false;
         body.isPendingNoReason = false;
         body.overdueDays = 0;
+      } else if (body.status !== 'Done' && existingTask.status !== 'Done' && body.status !== 'Cancelled') {
+        body.isOverdue = true;
       }
     }
     if (hasAssignees && !body.status) {

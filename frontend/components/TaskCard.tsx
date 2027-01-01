@@ -134,20 +134,41 @@ export const TaskCard: React.FC<TaskCardProps> = ({ task, index }) => {
   const [editedLocation, setEditedLocation] = useState('Jaipur');
   const [editedRemarks, setEditedRemarks] = useState(task.assignees[0]?.remarks || '');
 
+  const resolveAssigneeMemberId = (assignee?: AssigneeInfo): string => {
+    if (!assignee) return activeMembers[0]?.id || members[0]?.id || '';
+    const cleanEmail = (assignee.email || '').toLowerCase().trim();
+    const cleanName = (assignee.name || '').toLowerCase().trim();
+    const found =
+      activeMembers.find(
+        m =>
+          (assignee.id && m.id === assignee.id) ||
+          (cleanEmail && m.email && m.email.toLowerCase().trim() === cleanEmail) ||
+          (cleanName && m.name && m.name.toLowerCase().trim() === cleanName)
+      ) ||
+      members.find(
+        m =>
+          (assignee.id && m.id === assignee.id) ||
+          (cleanEmail && m.email && m.email.toLowerCase().trim() === cleanEmail) ||
+          (cleanName && m.name && m.name.toLowerCase().trim() === cleanName)
+      );
+    return found?.id || assignee.id || activeMembers[0]?.id || members[0]?.id || '';
+  };
+
   const handleStartEdit = () => {
     setEditedTitle(task.title);
     setEditedScheduledDate(task.scheduledDate);
     setEditedDueDate(task.dueDate || task.scheduledDate);
     setEditedTime(task.time);
-    setEditedAssigneeId(task.assignees[0]?.id || activeMembers[0]?.id || members[0]?.id || '');
+    const resolvedMemberId = resolveAssigneeMemberId(task.assignees[0]);
+    setEditedAssigneeId(resolvedMemberId);
     setEditedPriority(task.priority);
-    const matched = activeMembers.find(m => m.id === (task.assignees[0]?.id || activeMembers[0]?.id || members[0]?.id)) ||
-      members.find(m => m.id === (task.assignees[0]?.id || activeMembers[0]?.id || members[0]?.id)) ||
+    const matched = activeMembers.find(m => m.id === resolvedMemberId) ||
+      members.find(m => m.id === resolvedMemberId) ||
       task.assignees[0] ||
       currentUser;
     const resolvedDept = getCanonicalDepartment(task.department || matched);
     setEditedDepartment(resolvedDept);
-    setEditedLocation('Jaipur');
+    setEditedLocation(task.location || 'Jaipur');
     setEditedRemarks(task.assignees[0]?.remarks || '');
     setIsInlineEditing(true);
   };
@@ -221,41 +242,55 @@ export const TaskCard: React.FC<TaskCardProps> = ({ task, index }) => {
   };
 
   const handleSaveInline = () => {
-    // Assigned to feature: strictly exclusive to CEO Mr. Sukh Sagar Singh Bhati
-    const selectedMember = activeMembers.find(m => m.id === editedAssigneeId) || activeMembers[0] || members.find(m => !isStrictCeo(m)) || members[0];
-    const canonicalDept = getCanonicalDepartment(editedDepartment || selectedMember);
+    // Keep scheduledDate & dueDate in sync so editing either date always persists & displays immediately
+    const finalScheduledDate = editedScheduledDate || editedDueDate || task.scheduledDate;
+    const finalDueDate = editedDueDate || finalScheduledDate;
+
+    const initialMemberId = resolveAssigneeMemberId(task.assignees[0]);
+    const assigneeChanged = isCeo && Boolean(editedAssigneeId) && editedAssigneeId !== initialMemberId;
+    const selectedMember =
+      activeMembers.find(m => m.id === editedAssigneeId) ||
+      members.find(m => m.id === editedAssigneeId);
+
+    const canonicalDept = getCanonicalDepartment(editedDepartment || selectedMember || task.assignees[0]);
     const canonicalProj = getCanonicalProject(canonicalDept);
-    const updatedAssignees = isCeo
-      ? [
-        {
-          id: selectedMember.id,
-          name: selectedMember.name,
-          email: selectedMember.email,
-          department: canonicalDept,
-          designation: selectedMember.designation,
-          avatar: selectedMember.avatar,
-          status: task.status,
-          remarks: editedRemarks,
-        }
-      ]
-      : task.assignees.map(a => ({
-        ...a,
-        department: canonicalDept,
-        remarks: editedRemarks || a.remarks,
-      }));
+
+    const updatedAssignees =
+      assigneeChanged && selectedMember
+        ? [
+            {
+              id: selectedMember.id,
+              name: selectedMember.name,
+              email: selectedMember.email,
+              department: canonicalDept,
+              designation: selectedMember.designation,
+              avatar: selectedMember.avatar,
+              status: task.status,
+              remarks: editedRemarks,
+            },
+          ]
+        : task.assignees.map((a, idx) => ({
+            ...a,
+            department: canonicalDept,
+            remarks: idx === 0 ? (editedRemarks || a.remarks) : a.remarks,
+          }));
 
     updateTask(task.id, {
       title: editedTitle,
-      scheduledDate: editedScheduledDate,
-      dueDate: editedDueDate,
+      scheduledDate: finalScheduledDate,
+      dueDate: finalDueDate,
       time: editedTime,
       priority: editedPriority,
       department: canonicalDept,
       project: canonicalProj,
-      location: 'Jaipur',
+      location: editedLocation || task.location || 'Jaipur',
       assignees: updatedAssignees,
-    }, `Inline task edit: title updated to "${editedTitle}", scheduled: ${editedScheduledDate}, due: ${editedDueDate}, time: ${editedTime}`);
+    }, `Inline task edit: title updated to "${editedTitle}", scheduled: ${finalScheduledDate}, due: ${finalDueDate}, time: ${editedTime}`);
 
+    setBannerNotification({
+      message: `Deliverable "${editedTitle}" saved (${finalDueDate})`,
+      badge: '✓ Saved Live'
+    });
     setIsInlineEditing(false);
   };
 
@@ -341,7 +376,14 @@ export const TaskCard: React.FC<TaskCardProps> = ({ task, index }) => {
               type="date"
               className="form-input"
               value={editedScheduledDate}
-              onChange={(e) => setEditedScheduledDate(e.target.value)}
+              onChange={(e) => {
+                const nextDate = e.target.value;
+                setEditedScheduledDate(nextDate);
+                // Keep Due Date synced when it matched the previous Scheduled Date or falls behind it
+                if (!editedDueDate || editedDueDate === editedScheduledDate || (nextDate && editedDueDate < nextDate)) {
+                  setEditedDueDate(nextDate);
+                }
+              }}
             />
           </div>
 
@@ -351,7 +393,13 @@ export const TaskCard: React.FC<TaskCardProps> = ({ task, index }) => {
               type="date"
               className="form-input"
               value={editedDueDate}
-              onChange={(e) => setEditedDueDate(e.target.value)}
+              onChange={(e) => {
+                const nextDue = e.target.value;
+                setEditedDueDate(nextDue);
+                if (!editedScheduledDate || editedScheduledDate === editedDueDate) {
+                  setEditedScheduledDate(nextDue);
+                }
+              }}
             />
           </div>
 
@@ -1053,7 +1101,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({ task, index }) => {
                   type="button"
                   className="btn-secondary"
                   onClick={() => {
-                    setRescheduleDateInput(task.scheduledDate);
+                    setRescheduleDateInput(task.dueDate || task.scheduledDate);
                     setShowRescheduleModal(true);
                   }}
                   title="Reschedule Task Date"
@@ -1841,7 +1889,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({ task, index }) => {
                 </div>
                 <div style={{ display: 'flex', gap: '0.75rem', fontSize: '0.72rem', color: '#64748b', marginTop: '0.35rem', flexWrap: 'wrap' }}>
                   <span><strong>Created:</strong> {creationDateFormatted}</span>
-                  <span><strong>Due:</strong> {task.scheduledDate} {task.time}</span>
+                  <span><strong>Due:</strong> {task.dueDate || task.scheduledDate} {task.time}</span>
                   <span>{task.department}</span>
                   <span className={getPriorityBadgeClass(task.priority)} style={{ padding: '0.1rem 0.35rem', fontSize: '0.65rem' }}>
                     {task.priority}
