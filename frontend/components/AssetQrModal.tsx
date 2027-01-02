@@ -8,18 +8,12 @@ import {
   Download,
   Copy,
   Check,
-  WifiOff,
-  Globe,
-  ExternalLink,
 } from 'lucide-react';
 import type { InventoryItem } from '@/types';
 import {
   STICKER_PRESETS,
   URBANGAON_LOGO_PATH,
   type StickerSizePreset,
-  type QrPayloadMode,
-  isLocalOrigin,
-  getAssetScanUrl,
   formatOfflineAssetQrPayload,
   generateQrDataUrl,
   buildStickerPngDataUrl,
@@ -59,8 +53,6 @@ interface SingleAssetQrModalProps {
 }
 
 export const AssetQrModal: React.FC<SingleAssetQrModalProps> = ({ item, onClose }) => {
-  // Default to 'offline' so scanning shows asset details directly without internet or website redirect
-  const [qrMode, setQrMode] = useState<QrPayloadMode>('offline');
   const [preset, setPreset] = useState<StickerSizePreset>('medium');
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [copied, setCopied] = useState(false);
@@ -68,13 +60,7 @@ export const AssetQrModal: React.FC<SingleAssetQrModalProps> = ({ item, onClose 
   const [downloaded, setDownloaded] = useState<'raw' | 'sticker' | null>(null);
   const [printError, setPrintError] = useState<string | null>(null);
 
-  const runningLocally = useMemo(() => isLocalOrigin(), []);
-  const token = item.qrToken || '';
-
   const offlinePayload = useMemo(() => formatOfflineAssetQrPayload(item), [item]);
-  const onlineUrl = useMemo(() => (token ? getAssetScanUrl(token, false) : ''), [token]);
-
-  const activePayload = qrMode === 'offline' ? offlinePayload : onlineUrl;
   const activePreset = STICKER_PRESETS[preset];
   const previewStyle = PREVIEW_SCALE[preset];
 
@@ -89,22 +75,22 @@ export const AssetQrModal: React.FC<SingleAssetQrModalProps> = ({ item, onClose 
 
   useEffect(() => {
     let cancelled = false;
-    if (!activePayload) {
+    if (!offlinePayload) {
       setQrDataUrl('');
       return;
     }
-    void generateQrDataUrl(activePayload, 440, qrMode).then((url) => {
+    void generateQrDataUrl(offlinePayload, 440, 'offline').then((url) => {
       if (!cancelled) setQrDataUrl(url);
     });
     return () => {
       cancelled = true;
     };
-  }, [activePayload, qrMode]);
+  }, [offlinePayload]);
 
   const handleCopyPayload = async () => {
-    if (!activePayload) return;
+    if (!offlinePayload) return;
     try {
-      await navigator.clipboard.writeText(activePayload);
+      await navigator.clipboard.writeText(offlinePayload);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
@@ -151,8 +137,6 @@ export const AssetQrModal: React.FC<SingleAssetQrModalProps> = ({ item, onClose 
       setPrintError('Pop-up blocked by browser. Please allow pop-ups or use "Sticker PNG".');
     }
   };
-
-  const previewHref = token ? `/asset/${encodeURIComponent(token)}` : '#';
 
   return (
     <div
@@ -227,7 +211,7 @@ export const AssetQrModal: React.FC<SingleAssetQrModalProps> = ({ item, onClose 
                 Asset QR Sticker — {item.assetTag}
               </h3>
               <div style={{ fontSize: '0.74rem', color: '#64748b' }}>
-
+                Print &amp; paste on the physical asset for instant phone scan
               </div>
             </div>
           </div>
@@ -265,76 +249,7 @@ export const AssetQrModal: React.FC<SingleAssetQrModalProps> = ({ item, onClose 
             gap: '0.95rem',
           }}
         >
-          {/* QR Scan Mode Switch (Default: Offline Direct Details) */}
-          <div
-            role="tablist"
-            aria-label="QR scan mode"
-            style={{
-              flexShrink: 0,
-              display: 'grid',
-              gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-              gap: '0.5rem',
-              background: '#f1f5f9',
-              padding: '4px',
-              borderRadius: '10px',
-            }}
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={qrMode === 'offline'}
-              onClick={() => setQrMode('offline')}
-              style={{
-                height: '36px',
-                borderRadius: '7px',
-                border: 'none',
-                background: qrMode === 'offline' ? '#ffffff' : 'transparent',
-                color: qrMode === 'offline' ? '#0f766e' : '#475569',
-                boxShadow: qrMode === 'offline' ? '0 1px 3px rgba(15, 23, 42, 0.1)' : 'none',
-                fontSize: '0.78rem',
-                fontWeight: 800,
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '6px',
-                padding: '0 8px',
-                whiteSpace: 'nowrap',
-              }}
-            >
-              <WifiOff size={14} />
-              <span>Offline Details (No Internet)</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={qrMode === 'online'}
-              onClick={() => setQrMode('online')}
-              disabled={!token}
-              style={{
-                height: '36px',
-                borderRadius: '7px',
-                border: 'none',
-                background: qrMode === 'online' ? '#ffffff' : 'transparent',
-                color: qrMode === 'online' ? '#0f766e' : '#475569',
-                boxShadow: qrMode === 'online' ? '0 1px 3px rgba(15, 23, 42, 0.1)' : 'none',
-                fontSize: '0.78rem',
-                fontWeight: 800,
-                cursor: token ? 'pointer' : 'not-allowed',
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '6px',
-                padding: '0 8px',
-                whiteSpace: 'nowrap',
-              }}
-            >
-              <Globe size={14} />
-              <span>Live Web Link</span>
-            </button>
-          </div>
-
-          {/* Live WYSIWYG Sticker Preview — synced to selected Size Tab & QR Mode */}
+          {/* Live WYSIWYG Sticker Preview — synced to selected Size Tab */}
           <div
             style={{
               flexShrink: 0,
@@ -582,99 +497,50 @@ export const AssetQrModal: React.FC<SingleAssetQrModalProps> = ({ item, onClose 
                   letterSpacing: '0.03em',
                 }}
               >
-                {qrMode === 'offline'
-                  ? 'Offline Data Shown on Phone Scan (No Redirect)'
-                  : 'Encoded Live Scan URL'}
+                Data Shown on Phone Scan
               </span>
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                <button
-                  type="button"
-                  onClick={() => void handleCopyPayload()}
-                  style={{
-                    height: '28px',
-                    padding: '0 9px',
-                    borderRadius: '6px',
-                    border: copied ? '1px solid #86efac' : '1px solid #cbd5e1',
-                    background: copied ? '#f0fdf4' : '#ffffff',
-                    color: copied ? '#15803d' : '#334155',
-                    cursor: 'pointer',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '4px',
-                    fontSize: '0.72rem',
-                    fontWeight: 700,
-                  }}
-                >
-                  {copied ? <Check size={12} /> : <Copy size={12} />}
-                  <span>{copied ? 'Copied' : 'Copy'}</span>
-                </button>
-                {qrMode === 'online' && token && (
-                  <a
-                    href={previewHref}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    style={{
-                      height: '28px',
-                      padding: '0 9px',
-                      borderRadius: '6px',
-                      border: '1px solid #99f6e4',
-                      background: '#f0fdfa',
-                      color: '#0f766e',
-                      textDecoration: 'none',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '4px',
-                      fontSize: '0.72rem',
-                      fontWeight: 700,
-                    }}
-                  >
-                    <ExternalLink size={12} />
-                    <span>Preview</span>
-                  </a>
-                )}
-              </div>
+              <button
+                type="button"
+                onClick={() => void handleCopyPayload()}
+                style={{
+                  height: '28px',
+                  padding: '0 9px',
+                  borderRadius: '6px',
+                  border: copied ? '1px solid #86efac' : '1px solid #cbd5e1',
+                  background: copied ? '#f0fdf4' : '#ffffff',
+                  color: copied ? '#15803d' : '#334155',
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                  fontSize: '0.72rem',
+                  fontWeight: 700,
+                }}
+              >
+                {copied ? <Check size={12} /> : <Copy size={12} />}
+                <span>{copied ? 'Copied' : 'Copy'}</span>
+              </button>
             </div>
 
-            {qrMode === 'offline' ? (
-              <pre
-                style={{
-                  margin: 0,
-                  padding: '0.6rem 0.75rem',
-                  background: '#ffffff',
-                  border: '1px solid #e2e8f0',
-                  borderRadius: '7px',
-                  fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
-                  fontSize: '0.72rem',
-                  lineHeight: 1.45,
-                  color: '#0f172a',
-                  whiteSpace: 'pre-wrap',
-                  wordBreak: 'break-word',
-                  maxHeight: '115px',
-                  overflowY: 'auto',
-                }}
-              >
-                {offlinePayload}
-              </pre>
-            ) : (
-              <code
-                title={onlineUrl}
-                style={{
-                  display: 'block',
-                  padding: '7px 10px',
-                  fontSize: '0.73rem',
-                  color: '#0f172a',
-                  background: '#ffffff',
-                  border: '1px solid #e2e8f0',
-                  borderRadius: '7px',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                {onlineUrl}
-                {runningLocally ? '' : ''}
-              </code>
-            )}
+            <pre
+              style={{
+                margin: 0,
+                padding: '0.6rem 0.75rem',
+                background: '#ffffff',
+                border: '1px solid #e2e8f0',
+                borderRadius: '7px',
+                fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+                fontSize: '0.72rem',
+                lineHeight: 1.45,
+                color: '#0f172a',
+                whiteSpace: 'pre-wrap',
+                wordBreak: 'break-word',
+                maxHeight: '115px',
+                overflowY: 'auto',
+              }}
+            >
+              {offlinePayload}
+            </pre>
           </div>
 
           {printError && (
@@ -775,15 +641,9 @@ interface BulkQrPrintModalProps {
 }
 
 export const BulkQrPrintModal: React.FC<BulkQrPrintModalProps> = ({ items, onClose }) => {
-  const [qrMode, setQrMode] = useState<QrPayloadMode>('offline');
   const [preset, setPreset] = useState<StickerSizePreset>('medium');
   const [printing, setPrinting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-
-  const printableItems = useMemo(
-    () => (qrMode === 'offline' ? items : items.filter((i) => Boolean(i.qrToken))),
-    [items, qrMode]
-  );
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -794,7 +654,7 @@ export const BulkQrPrintModal: React.FC<BulkQrPrintModalProps> = ({ items, onClo
   }, [onClose, printing]);
 
   const handleBulkPrint = async () => {
-    if (printableItems.length === 0) {
+    if (items.length === 0) {
       setErrorMsg('No assets available to print.');
       return;
     }
@@ -802,12 +662,9 @@ export const BulkQrPrintModal: React.FC<BulkQrPrintModalProps> = ({ items, onClo
     setErrorMsg(null);
     try {
       const entries = await Promise.all(
-        printableItems.map(async (item) => {
-          const payload =
-            qrMode === 'offline'
-              ? formatOfflineAssetQrPayload(item)
-              : getAssetScanUrl(item.qrToken!, false);
-          const qrDataUrl = await generateQrDataUrl(payload, 360, qrMode);
+        items.map(async (item) => {
+          const payload = formatOfflineAssetQrPayload(item);
+          const qrDataUrl = await generateQrDataUrl(payload, 360, 'offline');
           return { item, qrDataUrl };
         })
       );
@@ -900,64 +757,8 @@ export const BulkQrPrintModal: React.FC<BulkQrPrintModalProps> = ({ items, onClo
         >
           <div style={{ flexShrink: 0, fontSize: '0.84rem', color: '#475569', lineHeight: 1.5 }}>
             Generate a printable A4 sticker sheet featuring the official UrbanGaon logo for all{' '}
-            <strong>{printableItems.length}</strong> currently filtered asset
-            {printableItems.length === 1 ? '' : 's'}.
-          </div>
-
-          {/* Mode Toggle */}
-          <div
-            style={{
-              flexShrink: 0,
-              display: 'grid',
-              gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-              gap: '0.45rem',
-              background: '#f1f5f9',
-              padding: '4px',
-              borderRadius: '9px',
-            }}
-          >
-            <button
-              type="button"
-              onClick={() => setQrMode('offline')}
-              style={{
-                height: '34px',
-                borderRadius: '6px',
-                border: 'none',
-                background: qrMode === 'offline' ? '#ffffff' : 'transparent',
-                color: qrMode === 'offline' ? '#0f766e' : '#475569',
-                fontSize: '0.76rem',
-                fontWeight: 800,
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '5px',
-              }}
-            >
-              <WifiOff size={13} />
-              <span>Offline Details</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setQrMode('online')}
-              style={{
-                height: '34px',
-                borderRadius: '6px',
-                border: 'none',
-                background: qrMode === 'online' ? '#ffffff' : 'transparent',
-                color: qrMode === 'online' ? '#0f766e' : '#475569',
-                fontSize: '0.76rem',
-                fontWeight: 800,
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '5px',
-              }}
-            >
-              <Globe size={13} />
-              <span>Live Web Link</span>
-            </button>
+            <strong>{items.length}</strong> currently filtered asset
+            {items.length === 1 ? '' : 's'} (laptops, tables, chairs, equipment).
           </div>
 
           <div style={{ flexShrink: 0, display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
@@ -1030,7 +831,7 @@ export const BulkQrPrintModal: React.FC<BulkQrPrintModalProps> = ({ items, onClo
           <button
             type="button"
             className="btn-primary"
-            disabled={printing || printableItems.length === 0}
+            disabled={printing || items.length === 0}
             onClick={() => void handleBulkPrint()}
             style={{
               height: '38px',
@@ -1045,7 +846,7 @@ export const BulkQrPrintModal: React.FC<BulkQrPrintModalProps> = ({ items, onClo
             }}
           >
             <Printer size={15} />
-            <span>{printing ? 'Generating Sheet...' : `Print ${printableItems.length} QR Stickers`}</span>
+            <span>{printing ? 'Generating Sheet...' : `Print ${items.length} QR Stickers`}</span>
           </button>
         </div>
       </div>

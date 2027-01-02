@@ -20,13 +20,16 @@ const PersonSchema = new Schema(
 
 const ActionItemSchema = new Schema(
   {
-    id:          { type: String, required: true },
-    description: { type: String, required: true, trim: true, maxlength: 1000 },
-    owner:       { type: PersonSchema },
-    dueDate:     { type: String },
-    priority:    { type: String, enum: ['URGENT', 'HIGH', 'NORMAL'], default: 'NORMAL' },
-    status:      { type: String, enum: ['Open', 'In Progress', 'Done'], default: 'Open' },
-    taskId:      { type: String },
+    id:                { type: String, required: true },
+    description:       { type: String, required: true, trim: true, maxlength: 1000 },
+    owner:             { type: PersonSchema },
+    ownerCode:         { type: String, trim: true, maxlength: 16 },
+    assignedOn:        { type: String },
+    dueDate:           { type: String },
+    revisedTargetDate: { type: String },
+    priority:          { type: String, enum: ['URGENT', 'HIGH', 'NORMAL'], default: 'NORMAL' },
+    status:            { type: String, enum: ['Open', 'In Progress', 'Done'], default: 'Open' },
+    taskId:            { type: String },
   },
   { _id: false }
 );
@@ -36,7 +39,10 @@ const MeetingMinuteSchema = new Schema<MeetingMinute>(
     id:                { type: String, required: true, unique: true, index: true },
     momNumber:         { type: String, required: true, unique: true },
     title:             { type: String, required: true, trim: true, maxlength: 300 },
+    subtitle:          { type: String, trim: true, maxlength: 300 },
+    companyName:       { type: String, trim: true, maxlength: 200 },
     meetingDate:       { type: String, required: true },
+    lastReviewedOn:    { type: String },
     startTime:         { type: String },
     endTime:           { type: String },
     meetingType:       { type: String, enum: ['Internal', 'Client', 'Vendor', 'Review', 'Site Visit', 'Other'], default: 'Internal' },
@@ -51,6 +57,8 @@ const MeetingMinuteSchema = new Schema<MeetingMinute>(
     decisions:         { type: [String], default: [] },
     actionItems:       { type: [ActionItemSchema], default: [] },
     nextMeetingDate:   { type: String },
+    nextReviewNote:    { type: String, trim: true, maxlength: 80 },
+    preparedBy:        { type: String, trim: true, maxlength: 200 },
     status:            { type: String, enum: ['Draft', 'Submitted', 'Reviewed', 'Needs Revision'], default: 'Draft', index: true },
     ceoRemarks:        { type: String, trim: true, maxlength: 3000 },
     reviewedBy:        { type: String },

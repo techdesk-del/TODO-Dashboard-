@@ -69,11 +69,15 @@ function normalizeActionItems(raw: unknown, existing: MomActionItem[] = []): Mom
       const id = str(item?.id, 80) || `ai-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
       const prev = existingById.get(id);
       const status = ['Open', 'In Progress', 'Done'].includes(item?.status) ? item.status : prev?.status || 'Open';
+      const ownerCodeRaw = str(item?.ownerCode, 16).toUpperCase();
       return {
         id,
         description,
         owner: normalizePerson(item?.owner),
+        ownerCode: ownerCodeRaw || undefined,
+        assignedOn: optDate(item?.assignedOn),
         dueDate: optDate(item?.dueDate),
+        revisedTargetDate: optDate(item?.revisedTargetDate),
         priority: PRIORITIES.includes(item?.priority) ? item.priority : 'NORMAL',
         status,
         // taskId is server-owned: never accept it from the client
@@ -87,7 +91,10 @@ function normalizeActionItems(raw: unknown, existing: MomActionItem[] = []): Mom
 export function normalizeMomInput(body: any, existing?: Partial<MeetingMinute>): Partial<MeetingMinute> {
   const out: Partial<MeetingMinute> = {};
   if ('title' in body) out.title = str(body.title, 300);
+  if ('subtitle' in body) out.subtitle = str(body.subtitle, 300);
+  if ('companyName' in body) out.companyName = str(body.companyName, 200) || 'URBANGAON PROPERTIES PRIVATE LIMITED';
   if ('meetingDate' in body) out.meetingDate = optDate(body.meetingDate) || existing?.meetingDate || getTodayStr();
+  if ('lastReviewedOn' in body) out.lastReviewedOn = optDate(body.lastReviewedOn);
   if ('startTime' in body) out.startTime = optTime(body.startTime);
   if ('endTime' in body) out.endTime = optTime(body.endTime);
   if ('meetingType' in body) out.meetingType = MEETING_TYPES.includes(body.meetingType) ? body.meetingType : 'Internal';
@@ -112,17 +119,19 @@ export function normalizeMomInput(body: any, existing?: Partial<MeetingMinute>):
   }
   if ('actionItems' in body) out.actionItems = normalizeActionItems(body.actionItems, existing?.actionItems || []);
   if ('nextMeetingDate' in body) out.nextMeetingDate = optDate(body.nextMeetingDate);
+  if ('nextReviewNote' in body) out.nextReviewNote = str(body.nextReviewNote, 80);
+  if ('preparedBy' in body) out.preparedBy = str(body.preparedBy, 200);
   return out;
 }
 
 export function validateMomForSubmit(mom: Partial<MeetingMinute>): string | null {
-  if (!mom.title || !mom.title.trim()) return 'Meeting title is required.';
-  if (!mom.meetingDate) return 'Meeting date is required.';
-  if (!mom.discussion || mom.discussion.trim().length < 10) {
-    return 'Please add the key discussion points (at least a short summary) before submitting.';
+  if (!mom.title || !mom.title.trim()) return 'Site / Meeting title is required.';
+  if (!mom.meetingDate) return 'MOM date is required.';
+  const hasDiscussion = Boolean(mom.discussion && mom.discussion.trim().length >= 5);
+  const hasActions = Boolean(mom.actionItems && mom.actionItems.length > 0);
+  if (!hasDiscussion && !hasActions) {
+    return 'Please add at least one Action Tracker item or a Discussion Summary before submitting.';
   }
-  const missingOwner = (mom.actionItems || []).find((a) => !a.owner || !a.owner.email);
-  if (missingOwner) return `Please assign an owner for the action item: "${missingOwner.description.slice(0, 60)}".`;
   return null;
 }
 
@@ -169,7 +178,9 @@ async function createTasksForActionItems(
     }
 
     const taskId = `task-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    const dueDate = item.dueDate && item.dueDate >= today ? item.dueDate : today;
+    const targetDate = item.revisedTargetDate || item.dueDate;
+    const dueDate = targetDate && targetDate >= today ? targetDate : today;
+    const scheduledDate = item.assignedOn || mom.meetingDate || today;
     const department = item.owner.department || mom.department || 'General';
     const nowIso = new Date().toISOString();
 
@@ -178,7 +189,7 @@ async function createTasksForActionItems(
         id: taskId,
         title: `[${mom.momNumber}] ${item.description}`.slice(0, 500),
         description: `Action item from Minutes of Meeting "${mom.title}" held on ${mom.meetingDate}.`,
-        scheduledDate: today,
+        scheduledDate,
         dueDate,
         time: '06:00 PM',
         priority: item.priority || 'NORMAL',
@@ -236,22 +247,34 @@ async function createTasksForActionItems(
   return updated;
 }
 
-function actionItemsTableHtml(items: MomActionItem[]): string {
+function actionItemsTableHtml(items: MomActionItem[], fallbackAssignedOn?: string): string {
   if (!items.length) return '';
   const rows = items
     .map(
       (a, i) =>
-        `<tr>
-          <td style="padding:8px;border-top:1px solid #e2e8f0;font-size:12px;color:#64748b;">${i + 1}</td>
-          <td style="padding:8px;border-top:1px solid #e2e8f0;font-size:13px;color:#0f172a;">${escapeHtml(a.description)}</td>
-          <td style="padding:8px;border-top:1px solid #e2e8f0;font-size:12px;color:#334155;white-space:nowrap;">${escapeHtml(a.owner?.name || '—')}</td>
-          <td style="padding:8px;border-top:1px solid #e2e8f0;font-size:12px;color:#334155;white-space:nowrap;">${escapeHtml(a.dueDate || '—')}</td>
+        `<tr style="background:${i % 2 === 0 ? '#ffffff' : '#f8fafc'};">
+          <td style="padding:8px;border-top:1px solid #cbd5e1;font-size:12px;color:#334155;text-align:center;font-weight:700;">${i + 1}</td>
+          <td style="padding:8px;border-top:1px solid #cbd5e1;font-size:12px;color:#0b4f7a;font-weight:800;white-space:nowrap;text-align:center;">${escapeHtml(a.ownerCode || a.owner?.name || 'TBC')}</td>
+          <td style="padding:8px;border-top:1px solid #cbd5e1;font-size:13px;color:#0f172a;">${escapeHtml(a.description)}</td>
+          <td style="padding:8px;border-top:1px solid #cbd5e1;font-size:12px;color:#334155;white-space:nowrap;text-align:center;">${escapeHtml(a.assignedOn || fallbackAssignedOn || '—')}</td>
+          <td style="padding:8px;border-top:1px solid #cbd5e1;font-size:12px;color:#334155;white-space:nowrap;text-align:center;">${escapeHtml(a.dueDate || '—')}</td>
+          <td style="padding:8px;border-top:1px solid #cbd5e1;font-size:12px;color:#334155;white-space:nowrap;text-align:center;">${escapeHtml(a.revisedTargetDate || '—')}</td>
         </tr>`
     )
     .join('');
-  return `<div style="font-size:12px;font-weight:800;color:#1e40af;text-transform:uppercase;letter-spacing:0.04em;margin:18px 0 8px;">Action Items</div>
-  <table width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e2e8f0;border-radius:8px;">
-    <tr style="background:#f1f5f9;"><th style="padding:8px;font-size:11px;text-align:left;color:#475569;">#</th><th style="padding:8px;font-size:11px;text-align:left;color:#475569;">Action</th><th style="padding:8px;font-size:11px;text-align:left;color:#475569;">Owner</th><th style="padding:8px;font-size:11px;text-align:left;color:#475569;">Due</th></tr>
+  return `<div style="font-size:12px;font-weight:800;color:#0b4f7a;text-transform:uppercase;letter-spacing:0.04em;margin:18px 0 8px;">ACTION TRACKER</div>
+  <table width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #cbd5e1;border-collapse:collapse;">
+    <tr style="background:#0b4f7a;color:#ffffff;">
+      <th rowspan="2" style="padding:8px;font-size:11px;text-align:center;border:1px solid #0b4f7a;">S.No</th>
+      <th rowspan="2" style="padding:8px;font-size:11px;text-align:center;border:1px solid #0b4f7a;">WHO</th>
+      <th rowspan="2" style="padding:8px;font-size:11px;text-align:left;border:1px solid #0b4f7a;">WHAT</th>
+      <th colspan="3" style="padding:6px 8px;font-size:11px;text-align:center;border:1px solid #0b4f7a;">WHEN</th>
+    </tr>
+    <tr style="background:#dceaf5;color:#0b4f7a;">
+      <th style="padding:6px 8px;font-size:11px;text-align:center;border:1px solid #cbd5e1;">Assigned on</th>
+      <th style="padding:6px 8px;font-size:11px;text-align:center;border:1px solid #cbd5e1;">Original target</th>
+      <th style="padding:6px 8px;font-size:11px;text-align:center;border:1px solid #cbd5e1;">Revised target</th>
+    </tr>
     ${rows}
   </table>`;
 }
@@ -294,7 +317,7 @@ export async function publishMom(
       ? `<div style="font-size:12px;font-weight:800;color:#1e40af;text-transform:uppercase;letter-spacing:0.04em;margin:18px 0 8px;">Discussion Summary</div>
          <div style="white-space:pre-wrap;color:#334155;font-size:13px;line-height:1.6;background:#ffffff;border:1px solid #e2e8f0;border-radius:8px;padding:12px;">${escapeHtml(finalMom.discussion)}</div>`
       : '';
-    const fullBody = discussionHtml + listHtml('Decisions', finalMom.decisions || []) + actionItemsTableHtml(finalMom.actionItems || []);
+    const fullBody = discussionHtml + listHtml('Decisions', finalMom.decisions || []) + actionItemsTableHtml(finalMom.actionItems || [], finalMom.meetingDate);
     const verb = meta.isResubmission ? 'updated and resubmitted' : 'published';
 
     // 1. MD — review request
@@ -340,7 +363,7 @@ export async function publishMom(
         headerSubtitle: 'Minutes of Meeting | Your Action Items',
         intro: `The following action items from the meeting have been assigned to you and added to your task list. No separate call or follow-up is needed — please update progress in the app.`,
         rows: summaryRows,
-        bodyHtml: actionItemsTableHtml(items) + discussionHtml,
+        bodyHtml: actionItemsTableHtml(items, finalMom.meetingDate) + discussionHtml,
       });
     }
 

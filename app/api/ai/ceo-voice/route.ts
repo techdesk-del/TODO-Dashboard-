@@ -107,14 +107,18 @@ Return ONLY raw valid JSON (no markdown fences) with keys: transcript, title, no
         : systemPrompt,
     });
 
-    const isVertexExpressKey = apiKey.startsWith('AQ.');
+    const endpointBases = apiKey.startsWith('AQ.')
+      ? [
+          'https://generativelanguage.googleapis.com/v1beta/models',
+          'https://aiplatform.googleapis.com/v1/publishers/google/models',
+        ]
+      : ['https://generativelanguage.googleapis.com/v1beta/models'];
     let lastStatus = 0;
-    for (const model of GEMINI_MODELS) {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), audioBase64 ? 22000 : 10000);
-      const endpointUrl = isVertexExpressKey
-        ? `https://aiplatform.googleapis.com/v1/publishers/google/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`
-        : `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    for (const base of endpointBases) {
+      for (const model of GEMINI_MODELS) {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), audioBase64 ? 22000 : 10000);
+        const endpointUrl = `${base}/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
       try {
         const geminiRes = await fetch(
           endpointUrl,
@@ -190,6 +194,7 @@ Return ONLY raw valid JSON (no markdown fences) with keys: transcript, title, no
       } catch (modelErr) {
         clearTimeout(timeout);
         console.warn(`[API/ai/ceo-voice] Model ${model} failed:`, modelErr);
+      }
       }
     }
 

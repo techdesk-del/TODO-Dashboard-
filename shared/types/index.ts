@@ -243,8 +243,11 @@ export type MomActionStatus = 'Open' | 'In Progress' | 'Done';
 export interface MomActionItem {
   id: string;
   description: string;
-  owner?: PersonRef;
-  dueDate?: string; // YYYY-MM-DD
+  owner?: PersonRef; // Optional: omitted / undefined means "TBC" (To Be Confirmed)
+  ownerCode?: string; // Optional custom initials override (e.g. VS, NKS, SSV, PS, TBC)
+  assignedOn?: string; // YYYY-MM-DD ("Assigned on" column)
+  dueDate?: string; // YYYY-MM-DD ("Original target" column)
+  revisedTargetDate?: string; // YYYY-MM-DD ("Revised target" column)
   priority: TaskPriority;
   status: MomActionStatus;
   taskId?: string; // Linked deliverable created on publish
@@ -254,8 +257,11 @@ export interface MomActionItem {
 export interface MeetingMinute {
   id: string;
   momNumber: string; // e.g. MOM-2026-0001
-  title: string;
-  meetingDate: string; // YYYY-MM-DD
+  title: string; // Site / Project / Meeting Heading (e.g. PADASOLI SITE)
+  subtitle?: string; // Meeting context line (e.g. Construction team meeting)
+  companyName?: string; // Defaults to URBANGAON PROPERTIES PRIVATE LIMITED
+  meetingDate: string; // YYYY-MM-DD ("LAST MOM DATE")
+  lastReviewedOn?: string; // YYYY-MM-DD ("LAST REVIEWED ON")
   startTime?: string; // HH:mm
   endTime?: string; // HH:mm
   meetingType: MomMeetingType;
@@ -269,7 +275,9 @@ export interface MeetingMinute {
   discussion: string;
   decisions: string[];
   actionItems: MomActionItem[];
-  nextMeetingDate?: string;
+  nextMeetingDate?: string; // YYYY-MM-DD ("NEXT REVIEW DATE")
+  nextReviewNote?: string; // e.g. "proposed"
+  preparedBy?: string; // e.g. "Umesh Parmar, EA to MD"
   status: MomStatus;
   ceoRemarks?: string;
   reviewedBy?: string;
